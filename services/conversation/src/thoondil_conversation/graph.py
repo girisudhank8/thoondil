@@ -227,6 +227,11 @@ def handle_decision(graph: CompiledStateGraph, decision: DraftDecision) -> Outco
     config = thread_config(decision.conversation_id)
     snapshot = graph.get_state(config)
     pending = snapshot.values.get("pending_draft") or {}
+    recorded = snapshot.values.get("decision") or {}
+    if not snapshot.next and recorded == decision.model_dump(mode="json", by_alias=True):
+        # Redelivery of a decision this thread already carried out (e.g. the
+        # outcome publish failed after the send): report what happened, again.
+        return snapshot.values["outcome"]
     if pending.get("draft_id") != decision.draft_id:
         return "stale_decision"
     if snapshot.next == ("dispatch",):

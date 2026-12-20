@@ -25,7 +25,7 @@ The running record of what is built, what is left and what is waiting on the tea
 | Real-model end-to-end smoke test | ⏳ To do on a teammate laptop |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-177 tests pass on the light laptop (`.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
+178 tests pass on the light laptop (`.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
 
 ## Completed
 
@@ -114,4 +114,4 @@ Plan: [docs/superpowers/plans/2026-12-20-day2-objectives-outcomes-capability.md]
 | Date | What happened |
 |---|---|
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |
-| 20 Dec 2026 | Day 2 plan written and executed on `day2-objectives`. Decision outcomes, objectives ledger, send window, case notes, delivery status and the `eval` command added. 177 tests pass. Not pushed yet. |
+| 20 Dec 2026 | Day 2 plan written and executed on `day2-objectives`. Decision outcomes, objectives ledger, send window, case notes, delivery status and the `eval` command added. 178 tests pass. Not pushed yet. |

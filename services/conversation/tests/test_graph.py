@@ -153,12 +153,15 @@ def test_new_inbound_supersedes_pending_draft(env):
     assert req.decision_trace_id == d2.draft_id
 
 
-def test_decision_twice_is_stale(env):
+def test_decision_twice_sends_once(env):
     graph, pub, _, _ = env
     handle_inbound(graph, make_msg("msg_1", "hi"))
     [d] = published(pub, topics.DRAFT_PENDING)
     assert handle_decision(graph, decide(d)) == "sent"
-    assert handle_decision(graph, decide(d)) == "stale_decision"
+    # the identical decision again is a redelivery: report what happened, send nothing
+    assert handle_decision(graph, decide(d)) == "sent"
+    # a different decision on an already-dispatched draft is stale
+    assert handle_decision(graph, decide(d, action="reject", officer="OFC-9")) == "stale_decision"
     assert len(published(pub, topics.MSG_OUTBOUND_REQUEST)) == 1
 
 

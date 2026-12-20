@@ -79,3 +79,28 @@ def test_bad_payload_raises_contract_error(svc):
 
 def test_request_id_for():
     assert request_id_for("drf_01ABC") == "req_01ABC"
+
+
+def test_redelivered_decision_after_send_reports_sent_not_stale(svc):
+    # The reply went out but publishing draft.outcome failed (Redis blip), so the
+    # decision is redelivered. The officer must see "sent", not "replaced".
+    import redis
+
+    service, pub = svc
+    inbound(service, "msg_1")
+    [d] = published(pub, topics.DRAFT_PENDING)
+    real = pub.publish
+
+    def flaky(topic, model):
+        if topic == topics.DRAFT_OUTCOME:
+            raise redis.ConnectionError("blip")
+        return real(topic, model)
+
+    pub.publish = flaky
+    with pytest.raises(redis.ConnectionError):
+        decide(service, d.draft_id)
+    pub.publish = real
+    assert decide(service, d.draft_id) == "sent"
+    assert len(published(pub, topics.MSG_OUTBOUND_REQUEST)) == 1  # not sent twice
+    [o] = published(pub, topics.DRAFT_OUTCOME)
+    assert o.outcome == "sent" and o.request_id == request_id_for(d.draft_id)
