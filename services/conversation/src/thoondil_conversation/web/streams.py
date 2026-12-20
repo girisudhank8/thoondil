@@ -89,7 +89,7 @@ def classify_drafts(
 
 
 class TranscriptItem(BaseModel):
-    kind: Literal["suspect", "ai"]
+    kind: Literal["suspect", "ai", "investigator"]  # investigator: officer typed it (take-over)
     message_id: str
     text: str
     at: datetime
@@ -117,7 +117,8 @@ def transcript(
         if req.conversation_id == conversation_id:
             rec = last_receipt.get(req.request_id)
             items.append((req.not_before, entry_key(entry_id), TranscriptItem(
-                kind="ai", message_id=req.request_id, text=req.text,
+                kind="investigator" if req.origin == "human_manual" else "ai",
+                message_id=req.request_id, text=req.text,
                 at=req.not_before, approved_by=req.approved_by,
                 delivery_status=rec.status if rec else None,
                 delivery_reason=rec.reason if rec else None,

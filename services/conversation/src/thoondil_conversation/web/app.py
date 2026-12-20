@@ -1,9 +1,10 @@
 """Officer console API and static front end.
 
-The console reads the Redis streams directly and writes only three things:
+The console reads the Redis streams directly and writes only four things:
 ``draft.decision`` (approve / edit / reject), ``case.control`` plus the
-engagement state (pause / resume / take over / terminate), and simulated
-suspect messages on ``msg.inbound`` for testing without a real platform.
+engagement state (pause / resume / take over / terminate), officer-typed
+replies on ``msg.outbound.request`` while an engagement is taken over, and
+simulated suspect messages on ``msg.inbound`` for testing without a platform.
 """
 
 from __future__ import annotations
@@ -70,6 +71,11 @@ class DecisionIn(BaseModel):
     officer_id: OfficerId
     edited_text: str | None = None
     reason: str | None = Field(default=None, max_length=500)
+
+
+class ReplyIn(BaseModel):
+    officer_id: OfficerId
+    text: Annotated[str, StringConstraints(min_length=1, max_length=1000)]
 
 
 class ControlIn(BaseModel):
@@ -210,6 +216,32 @@ def create_app(
             raise HTTPException(422, [e["msg"] for e in exc.errors()]) from exc
         r.xadd(topics.DRAFT_DECISION, encode(decision))
         return {"draft_id": draft_id, "action": body.action}
+
+    @app.post("/api/conversations/{conversation_id}/reply", status_code=202)
+    def manual_reply(conversation_id: str, body: ReplyIn) -> dict[str, str]:
+        latest = None
+        for _, msg in read_topic(r, topics.MSG_INBOUND, NormalizedMessage):
+            if (msg.conversation_id == conversation_id and msg.author_role == "suspect"
+                    and msg.engagement_id and msg.case_ref):
+                latest = msg
+        if latest is None:
+            raise HTTPException(404, "unknown conversation")
+        row = repo.get(latest.engagement_id)
+        if row is None:
+            raise HTTPException(404, "unknown engagement")
+        if row.state != EngagementState.TAKEN_OVER:
+            raise HTTPException(409, f"engagement is {row.state.value}; take over first")
+        check = check_outbound_text(body.text)
+        if check.verdict == "block":
+            raise HTTPException(422, {"reasons": list(check.reasons)})
+        request = OutboundRequest(
+            request_id=new_id("req"), case_ref=row.case_ref, engagement_id=row.id,
+            conversation_id=conversation_id, text=body.text, not_before=clock(),
+            origin="human_manual", decision_trace_id=None, approved_by=body.officer_id,
+            policy_verdict="send",
+        )
+        r.xadd(topics.MSG_OUTBOUND_REQUEST, encode(request))
+        return {"request_id": request.request_id}
 
     @app.post("/api/simulate/inbound", status_code=202)
     def simulate_inbound(body: SimulateIn) -> dict[str, str]:

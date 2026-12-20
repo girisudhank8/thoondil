@@ -155,3 +155,9 @@ textarea { resize: vertical; }
 .window-open { color: var(--green); }
 .window-closed { color: var(--red); font-weight: 600; }
 .window-unknown { color: var(--muted); }
+
+/* Day 3: officer take-over replies */
+.bubble-row.investigator { align-self: flex-end; align-items: flex-end; }
+.investigator .bubble { background: #3730a3; color: #fff; border-bottom-right-radius: 3px; }
+.badge-manual { background: #e0e7ff; color: #3730a3; }
+.manual-card textarea { width: 100%; }

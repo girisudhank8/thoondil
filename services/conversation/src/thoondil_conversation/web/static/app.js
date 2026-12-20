@@ -190,12 +190,12 @@ function renderTranscript() {
       el("li", { class: `bubble-row ${item.kind}` },
         el("div", { class: "bubble" }, item.text),
         el("div", { class: "bubble-meta" },
-          item.kind === "suspect" ? "Suspect" : "AI (approved)",
+          ({ suspect: "Suspect", ai: "AI (approved)", investigator: "Officer (manual)" })[item.kind] || item.kind,
           "·",
           fmtTime(item.at),
           item.simulated ? el("span", { class: "badge badge-sim" }, "SIMULATED") : null,
-          item.approved_by ? `· approved by ${item.approved_by}` : null,
-          item.kind === "ai" ? deliveryChip(item) : null)))
+          item.approved_by ? (item.kind === "investigator" ? `· sent by ${item.approved_by}` : `· approved by ${item.approved_by}`) : null,
+          item.kind !== "suspect" ? deliveryChip(item) : null)))
   );
   if (wasAtBottom) list.scrollTop = list.scrollHeight;
 }
@@ -270,6 +270,11 @@ function renderDraftPanel(force = false) {
   if (!draft) {
     const conv = state.conversations.find((c) => c.conversation_id === state.selected);
     const eng = conv && state.engagements.find((e) => e.id === conv.engagement_id);
+    if (eng && eng.state === "taken_over") {
+      panel.replaceChildren(manualReplyForm());
+      updateManualButton();
+      return;
+    }
     const why = eng && eng.state !== "active"
       ? `Engagement is ${eng.state.replace("_", " ")}: the AI does not draft replies.`
       : "No draft awaiting approval. A new suspect message produces one.";
@@ -303,6 +308,47 @@ function renderDraftPanel(force = false) {
       el("p", { class: "hint" }, `Replying to ${draft.in_reply_to_message_id} · drafted ${fmtTime(draft.created_at)}`))
   );
   updateDraftButtons();
+}
+
+function manualReplyForm() {
+  const textarea = el("textarea", { id: "manual-text", maxlength: 1000, rows: 3, oninput: updateManualButton,
+    placeholder: "Type your reply to the suspect (text only, no links)" });
+  return el("div", { class: "draft-card manual-card" },
+    el("div", { class: "draft-head" },
+      el("strong", {}, "You have taken over"),
+      el("span", { class: "badge badge-manual" }, "MANUAL")),
+    el("p", { class: "hint" }, "The AI is not drafting. Your reply is sent as typed, under your officer ID."),
+    el("label", { class: "hint", for: "manual-text" }, "Officer reply"),
+    textarea,
+    el("div", { class: "draft-actions" },
+      el("button", { type: "button", id: "manual-send", class: "btn", onclick: sendManualReply }, "Send")),
+    el("p", { id: "draft-message", class: "error", hidden: true }));
+}
+
+function updateManualButton() {
+  const button = $("manual-send");
+  if (!button) return;
+  const hasOfficer = Boolean(officerId());
+  button.disabled = !hasOfficer || !$("manual-text").value.trim();
+  button.title = hasOfficer ? "" : "Enter your officer ID first";
+}
+
+async function sendManualReply() {
+  const officer = officerId();
+  const text = $("manual-text").value;
+  if (!officer || !text.trim()) return;
+  try {
+    await api(`/api/conversations/${encodeURIComponent(state.selected)}/reply`, {
+      method: "POST",
+      body: { officer_id: officer, text },
+    });
+    $("manual-text").value = "";
+    updateManualButton();
+    showDraftMessage("Sent to Module 1 for delivery.", "notice");
+    refresh();
+  } catch (err) {
+    showDraftMessage(err.message);
+  }
 }
 
 function updateDraftButtons() {
@@ -473,6 +519,7 @@ function boot() {
     localStorage.setItem("thoondil.officer", officerId());
     renderEngagements();
     updateDraftButtons();
+    updateManualButton();
     officerInput.classList.toggle("missing", !officerId());
   });
   $("simulator").addEventListener("submit", simulate);
