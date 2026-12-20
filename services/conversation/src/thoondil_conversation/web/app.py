@@ -213,7 +213,8 @@ def create_dev_app(seed_demo: bool = True) -> FastAPI:
     return app
 
 
-def _seed_demo(r: redis.Redis) -> None:
+def seed_demo_inbound(r: redis.Redis) -> NormalizedMessage:
+    """Publish one simulated suspect message for the demo engagement."""
     now = utcnow()
     msg = NormalizedMessage(
         message_id=new_id("msg"), case_ref=DEMO_ENGAGEMENT.case_ref,
@@ -225,11 +226,16 @@ def _seed_demo(r: redis.Redis) -> None:
         simulated=True,
     )
     r.xadd(topics.MSG_INBOUND, encode(msg))
+    return msg
+
+
+def _seed_demo(r: redis.Redis) -> None:
+    msg = seed_demo_inbound(r)
     text = "Hello, who is this? How did you get my number?"
     check = check_outbound_text(text)
     r.xadd(topics.DRAFT_PENDING, encode(DraftPending(
         draft_id=new_id("drf"), case_ref=msg.case_ref, engagement_id=DEMO_ENGAGEMENT.id,
         conversation_id=msg.conversation_id, in_reply_to_message_id=msg.message_id,
         text=text, text_sha256=sha256_hex(text), policy_verdict=check.verdict,
-        policy_reasons=list(check.reasons), model="stub", created_at=now,
+        policy_reasons=list(check.reasons), model="stub", created_at=msg.received_at,
     )))

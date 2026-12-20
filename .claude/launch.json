@@ -4,7 +4,7 @@
     {
       "name": "console",
       "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "uvicorn", "--factory", "thoondil_conversation.web.app:create_dev_app", "--host", "127.0.0.1", "--port", "8765"],
+      "runtimeArgs": ["-m", "thoondil_conversation", "dev", "--port", "8765"],
       "port": 8765
     }
   ]
