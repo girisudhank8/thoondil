@@ -79,3 +79,14 @@ def make_indicators(items, conversation_id="conv_1", message_id="msg_1", pass_="
         ))
     return IndicatorsExtracted(message_id=message_id, case_ref="TNCCPS/2026/0001",
                                conversation_id=conversation_id, pass_=pass_, indicators=inds)
+
+
+def make_capability(conversation_id="conv_1", observed_minutes=0, closes_in_minutes=None, **kw):
+    from thoondil_contracts import PlatformCapability
+
+    base = dict(conversation_id=conversation_id, platform="whatsapp", can_send_free_text=True,
+                observed_at=T0 + timedelta(minutes=observed_minutes),
+                window_closes_at=None if closes_in_minutes is None
+                else T0 + timedelta(minutes=closes_in_minutes))
+    base.update(kw)
+    return PlatformCapability(**base)

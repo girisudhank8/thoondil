@@ -9,11 +9,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from datetime import datetime
-from typing import Any
 
 from langgraph.graph.state import CompiledStateGraph
 
-from thoondil_contracts import DraftDecision, DraftOutcome, IndicatorsExtracted, decode, topics
+from thoondil_contracts import (
+    DraftDecision,
+    DraftOutcome,
+    IndicatorsExtracted,
+    PlatformCapability,
+    decode,
+    topics,
+)
 from thoondil_conversation.graph import (
     handle_decision,
     handle_inbound,
@@ -21,7 +27,7 @@ from thoondil_conversation.graph import (
     utcnow,
 )
 from thoondil_conversation.ports import Publisher
-from thoondil_conversation.stores import LedgerStore
+from thoondil_conversation.stores import CapabilityStore, LedgerStore
 
 
 class ConversationService:
@@ -30,7 +36,7 @@ class ConversationService:
         graph: CompiledStateGraph,
         publisher: Publisher,
         ledger: LedgerStore | None = None,
-        capabilities: Any = None,
+        capabilities: CapabilityStore | None = None,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
         self.graph = graph
@@ -53,10 +59,15 @@ class ConversationService:
             return self._decide(model)
         if stream == topics.INDICATORS_EXTRACTED and self._ledger is not None:
             return self._indicators(model)
+        if stream == topics.PLATFORM_CAPABILITY and self._capabilities is not None:
+            return self._capability(model)
         raise ValueError(f"no handler for stream {stream!r}")
 
     def _indicators(self, ev: IndicatorsExtracted) -> str:
         return f"ledger+{self._ledger.add(ev)}"
+
+    def _capability(self, cap: PlatformCapability) -> str:
+        return "capability" if self._capabilities.put(cap) else "capability_stale"
 
     def _decide(self, decision: DraftDecision) -> str:
         outcome = handle_decision(self.graph, decision)

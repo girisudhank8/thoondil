@@ -2,6 +2,8 @@
 
 * ``ledger:{conversation_id}`` (hash): indicator_id -> LedgerEntry JSON. What the
   suspect has revealed so far, by objectives-ledger slot.
+* ``capability:latest`` (hash): conversation_id -> newest PlatformCapability JSON
+  from Module 1.
 """
 
 from __future__ import annotations
@@ -12,7 +14,14 @@ from typing import Protocol
 import redis
 from pydantic import BaseModel
 
-from thoondil_contracts import SLOTS, IndicatorClass, IndicatorsExtracted, LedgerSlot, slot_for
+from thoondil_contracts import (
+    SLOTS,
+    IndicatorClass,
+    IndicatorsExtracted,
+    LedgerSlot,
+    PlatformCapability,
+    slot_for,
+)
 
 
 class LedgerEntry(BaseModel):
@@ -30,6 +39,11 @@ class LedgerStore(Protocol):
     def add(self, ev: IndicatorsExtracted) -> int: ...
     def entries(self, conversation_id: str) -> list[LedgerEntry]: ...
     def missing(self, conversation_id: str) -> list[LedgerSlot]: ...
+
+
+class CapabilityStore(Protocol):
+    def put(self, cap: PlatformCapability) -> bool: ...
+    def get(self, conversation_id: str) -> PlatformCapability | None: ...
 
 
 def _key(conversation_id: str) -> str:
@@ -64,3 +78,25 @@ class RedisLedgerStore:
     def missing(self, conversation_id: str) -> list[LedgerSlot]:
         filled = {e.slot for e in self.entries(conversation_id)}
         return [s for s in SLOTS if s not in filled]
+
+
+CAPABILITY_KEY = "capability:latest"
+
+
+class RedisCapabilityStore:
+    """Newest capability per conversation. Read-compare-write is not atomic; the
+    agent is the only writer (one consumer per group), so that is enough."""
+
+    def __init__(self, r: redis.Redis) -> None:
+        self._r = r
+
+    def put(self, cap: PlatformCapability) -> bool:
+        current = self.get(cap.conversation_id)
+        if current is not None and cap.observed_at < current.observed_at:
+            return False
+        self._r.hset(CAPABILITY_KEY, cap.conversation_id, cap.to_wire())
+        return True
+
+    def get(self, conversation_id: str) -> PlatformCapability | None:
+        raw = self._r.hget(CAPABILITY_KEY, conversation_id)
+        return None if raw is None else PlatformCapability.from_wire(raw)

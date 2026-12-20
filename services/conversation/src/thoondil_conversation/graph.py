@@ -5,7 +5,7 @@
 
 Nothing reaches ``msg.outbound.request`` without an officer's DraftDecision
 resuming the ``review`` interrupt, and ``dispatch`` re-checks the engagement
-state and the content rule before it publishes.
+state the content rule and the platform's reply window before it publishes.
 
 State is kept as plain JSON-able dicts so any checkpointer can store it.
 """
@@ -30,6 +30,7 @@ from thoondil_contracts import (
     OutboundRequest,
     ai_may_send,
     check_outbound_text,
+    free_text_allowed,
     new_id,
     sha256_hex,
     topics,
@@ -38,7 +39,7 @@ from thoondil_conversation.drafter import Drafter
 from thoondil_conversation.engagements import EngagementRepo
 from thoondil_conversation.ports import Publisher
 from thoondil_conversation.prompts import Turn
-from thoondil_conversation.stores import LedgerStore
+from thoondil_conversation.stores import CapabilityStore, LedgerStore
 
 Outcome = Literal[
     "ignored",
@@ -67,6 +68,7 @@ class AgentDeps:
     max_draft_chars: int = 1000
     clock: Callable[[], datetime] = field(default=utcnow)
     ledger: LedgerStore | None = None
+    capabilities: CapabilityStore | None = None
 
 
 def merge_turns(left: list[Turn] | None, right: list[Turn] | None) -> list[Turn]:
@@ -149,6 +151,10 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
             return {"outcome": "blocked_by_policy", "pending_draft": None}
         if not is_active(pending.engagement_id):
             return {"outcome": "engagement_inactive_at_dispatch", "pending_draft": None}
+        cap = deps.capabilities.get(pending.conversation_id) if deps.capabilities else None
+        if cap is not None and not free_text_allowed(cap, deps.clock()):
+            # Unknown capability is allowed: Module 1's guard re-checks the window.
+            return {"outcome": "window_closed", "pending_draft": None}
         request = OutboundRequest(
             request_id=request_id_for(pending.draft_id),
             case_ref=pending.case_ref,

@@ -25,7 +25,7 @@ from thoondil_conversation.graph import AgentDeps, build_graph
 from thoondil_conversation.ports import RedisPublisher
 from thoondil_conversation.runner import Runner
 from thoondil_conversation.service import ConversationService
-from thoondil_conversation.stores import RedisLedgerStore
+from thoondil_conversation.stores import RedisCapabilityStore, RedisLedgerStore
 
 STATES = [s.value for s in EngagementState]
 
@@ -38,14 +38,17 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner]:
     settings = Settings(_env_file=None, drafter="stub", block_ms=None, consumer_name="dev")
     publisher = RedisPublisher(app.state.redis)
     ledger = RedisLedgerStore(app.state.redis)
+    capabilities = RedisCapabilityStore(app.state.redis)
     deps = AgentDeps(
         drafter=StubDrafter(),
         engagements=app.state.repo,
         publisher=publisher,
         max_draft_chars=settings.max_draft_chars,
         ledger=ledger,
+        capabilities=capabilities,
     )
-    service = ConversationService(build_graph(deps, InMemorySaver()), publisher, ledger=ledger)
+    service = ConversationService(build_graph(deps, InMemorySaver()), publisher, ledger=ledger,
+                                  capabilities=capabilities)
     runner = Runner(app.state.redis, service.handle, service.streams, settings)
     runner.ensure_groups()
     if seed:
@@ -81,16 +84,19 @@ def cmd_run(args: argparse.Namespace) -> int:
     r = redis.Redis.from_url(settings.redis_url, decode_responses=True)
     publisher = RedisPublisher(r)
     ledger = RedisLedgerStore(r)
+    capabilities = RedisCapabilityStore(r)
     deps = AgentDeps(
         drafter=drafter,
         engagements=PostgresEngagementRepo(settings.database_url),
         publisher=publisher,
         max_draft_chars=settings.max_draft_chars,
         ledger=ledger,
+        capabilities=capabilities,
     )
     with PostgresSaver.from_conn_string(settings.database_url) as saver:
         saver.setup()
-        service = ConversationService(build_graph(deps, saver), publisher, ledger=ledger)
+        service = ConversationService(build_graph(deps, saver), publisher, ledger=ledger,
+                                  capabilities=capabilities)
         runner = Runner(r, service.handle, service.streams, settings)
         runner.ensure_groups()
         try:
