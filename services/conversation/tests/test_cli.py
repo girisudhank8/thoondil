@@ -4,7 +4,7 @@ from thoondil_conversation.cli import build_dev, build_parser
 
 
 def test_dev_wiring_end_to_end():
-    app, runner = build_dev(seed=True)
+    app, runner, _ = build_dev(seed=True)
     client = TestClient(app)
     runner.run_once()  # drafts a reply to the seeded demo message
     [draft] = client.get("/api/drafts/pending").json()
@@ -20,7 +20,7 @@ def test_dev_wiring_end_to_end():
 
 
 def test_dev_paused_engagement_gets_no_draft():
-    app, runner = build_dev(seed=False)
+    app, runner, _ = build_dev(seed=False)
     client = TestClient(app)
     client.post("/api/engagements/eng_demo/control", json={"command": "pause", "officer_id": "OFC-1"})
     client.post("/api/simulate/inbound",

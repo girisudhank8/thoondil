@@ -64,7 +64,9 @@ def test_streams_depend_on_stores(svc):
     assert topics.INDICATORS_EXTRACTED in with_ledger.streams
     assert topics.PLATFORM_CAPABILITY not in with_ledger.streams
     both = ConversationService(graph, pub, ledger=object(), capabilities=object())
-    assert topics.PLATFORM_CAPABILITY in both.streams
+    # store updates are read before inbound messages in a batch, so a draft sees them
+    assert both.streams == (topics.INDICATORS_EXTRACTED, topics.PLATFORM_CAPABILITY,
+                            topics.MSG_INBOUND, topics.DRAFT_DECISION)
 
 
 def test_bad_payload_raises_contract_error(svc):

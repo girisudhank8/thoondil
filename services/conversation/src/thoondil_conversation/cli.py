@@ -1,6 +1,7 @@
 """Command line: ``python -m thoondil_conversation <command>``.
 
-  dev               console + agent + stub drafter in one process, in-memory (no Docker, no LLM)
+  dev               console + agent + stub drafter + DEV stand-in extractor, in-memory
+                    (no Docker, no LLM)
   run               live agent: Redis + Postgres checkpointer + configured drafter
   console           live officer console over Redis + Postgres
   seed-engagement   create or update an engagement row (Postgres)
@@ -17,8 +18,9 @@ import threading
 from fastapi import FastAPI
 from langgraph.checkpoint.memory import InMemorySaver
 
-from thoondil_contracts import EngagementState
+from thoondil_contracts import EngagementState, topics
 from thoondil_conversation.config import Settings
+from thoondil_conversation.devextract import DevExtractor
 from thoondil_conversation.drafter import DrafterError, StubDrafter, make_drafter
 from thoondil_conversation.engagements import EngagementRow, PostgresEngagementRepo
 from thoondil_conversation.graph import AgentDeps, build_graph
@@ -30,8 +32,9 @@ from thoondil_conversation.stores import RedisCapabilityStore, RedisLedgerStore
 STATES = [s.value for s in EngagementState]
 
 
-def build_dev(seed: bool = True) -> tuple[FastAPI, Runner]:
-    """In-memory console and agent sharing one fake Redis; nothing heavy runs."""
+def build_dev(seed: bool = True) -> tuple[FastAPI, Runner, Runner]:
+    """In-memory console, agent and DEV stand-in extractor sharing one fake Redis;
+    nothing heavy runs. Returns (app, agent_runner, extractor_runner)."""
     from thoondil_conversation.web.app import create_dev_app, seed_demo_inbound
 
     app = create_dev_app(seed_demo=False)
@@ -51,18 +54,26 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner]:
                                   capabilities=capabilities)
     runner = Runner(app.state.redis, service.handle, service.streams, settings)
     runner.ensure_groups()
+    extractor = Runner(
+        app.state.redis, DevExtractor(publisher).handle, (topics.MSG_INBOUND,),
+        settings.model_copy(update={"consumer_group": "dev-extractor"}),
+    )
+    extractor.ensure_groups()
     if seed:
         seed_demo_inbound(app.state.redis)
-    return app, runner
+    return app, runner, extractor
 
 
 def cmd_dev(args: argparse.Namespace) -> int:
     import uvicorn
 
-    app, runner = build_dev(seed=True)
+    app, runner, extractor = build_dev(seed=True)
     stop = threading.Event()
     threading.Thread(target=runner.run_forever, args=(stop,), daemon=True, name="runner").start()
-    print(f"Thoondil dev console: http://127.0.0.1:{args.port}  (in-memory, stub drafter)")
+    threading.Thread(target=extractor.run_forever, args=(stop,), daemon=True,
+                     name="dev-extractor").start()
+    print(f"Thoondil dev console: http://127.0.0.1:{args.port}  "
+          "(in-memory, stub drafter, DEV stand-in extractor)")
     try:
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
     finally:

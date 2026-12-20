@@ -44,12 +44,14 @@ class ConversationService:
         self._ledger = ledger
         self._capabilities = capabilities
         self._clock = clock
-        streams = [topics.MSG_INBOUND, topics.DRAFT_DECISION]
+        # Store updates come first: the runner handles a batch stream by stream in
+        # this order, so a draft in the same batch already sees them.
+        streams = []
         if ledger is not None:
             streams.append(topics.INDICATORS_EXTRACTED)
         if capabilities is not None:
             streams.append(topics.PLATFORM_CAPABILITY)
-        self.streams: tuple[str, ...] = tuple(streams)
+        self.streams: tuple[str, ...] = (*streams, topics.MSG_INBOUND, topics.DRAFT_DECISION)
 
     def handle(self, stream: str, fields: Mapping) -> str:
         model = decode(fields, topics.TOPIC_MODEL[stream])
