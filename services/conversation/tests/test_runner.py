@@ -8,6 +8,7 @@ from thoondil_conversation.engagements import EngagementRow, InMemoryEngagementR
 from thoondil_conversation.graph import AgentDeps, build_graph
 from thoondil_conversation.ports import RedisPublisher
 from thoondil_conversation.runner import DEADLETTER, Runner
+from thoondil_conversation.service import ConversationService
 
 from factories import T0, make_decision, make_msg, xadd
 
@@ -27,10 +28,10 @@ def setup(r):
     repo = InMemoryEngagementRepo([EngagementRow("eng_1", "TNCCPS/2026/0001", S.ACTIVE)])
     drafter = FlakyDrafter()
     deps = AgentDeps(drafter=drafter, engagements=repo, publisher=RedisPublisher(r), clock=lambda: T0)
-    graph = build_graph(deps, InMemorySaver())
+    service = ConversationService(build_graph(deps, InMemorySaver()), RedisPublisher(r))
     sleeps = []
     settings = Settings(_env_file=None, block_ms=None, retry_backoff_s=7, consumer_name="test-1")
-    runner = Runner(r, graph, settings, sleep=sleeps.append)
+    runner = Runner(r, service.handle, service.streams, settings, sleep=sleeps.append)
     runner.ensure_groups()
     return runner, drafter, sleeps
 
@@ -90,6 +91,7 @@ def test_stale_decision_is_acked(r, setup):
     assert runner.run_once() == 1
     assert pending_count(r, topics.DRAFT_DECISION) == 0
     assert r.xlen(topics.MSG_OUTBOUND_REQUEST) == 0
+    assert r.xlen(topics.DRAFT_OUTCOME) == 1
 
 
 def test_ensure_groups_idempotent(r, setup):
@@ -105,7 +107,8 @@ def test_messages_sent_before_start_are_processed(r):
     xadd(r, topics.MSG_INBOUND, make_msg("msg_early", "early"))
     repo = InMemoryEngagementRepo([EngagementRow("eng_1", "TNCCPS/2026/0001", S.ACTIVE)])
     deps = AgentDeps(drafter=StubDrafter(), engagements=repo, publisher=RedisPublisher(r), clock=lambda: T0)
-    runner = Runner(r, build_graph(deps, InMemorySaver()),
+    service = ConversationService(build_graph(deps, InMemorySaver()), RedisPublisher(r))
+    runner = Runner(r, service.handle, service.streams,
                     Settings(_env_file=None, block_ms=None, consumer_name="late"), sleep=lambda s: None)
     runner.ensure_groups()
     assert runner.run_once() == 1

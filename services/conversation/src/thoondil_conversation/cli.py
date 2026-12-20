@@ -24,6 +24,7 @@ from thoondil_conversation.engagements import EngagementRow, PostgresEngagementR
 from thoondil_conversation.graph import AgentDeps, build_graph
 from thoondil_conversation.ports import RedisPublisher
 from thoondil_conversation.runner import Runner
+from thoondil_conversation.service import ConversationService
 
 STATES = [s.value for s in EngagementState]
 
@@ -34,13 +35,15 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner]:
 
     app = create_dev_app(seed_demo=False)
     settings = Settings(_env_file=None, drafter="stub", block_ms=None, consumer_name="dev")
+    publisher = RedisPublisher(app.state.redis)
     deps = AgentDeps(
         drafter=StubDrafter(),
         engagements=app.state.repo,
-        publisher=RedisPublisher(app.state.redis),
+        publisher=publisher,
         max_draft_chars=settings.max_draft_chars,
     )
-    runner = Runner(app.state.redis, build_graph(deps, InMemorySaver()), settings)
+    service = ConversationService(build_graph(deps, InMemorySaver()), publisher)
+    runner = Runner(app.state.redis, service.handle, service.streams, settings)
     runner.ensure_groups()
     if seed:
         seed_demo_inbound(app.state.redis)
@@ -73,15 +76,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     r = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+    publisher = RedisPublisher(r)
     deps = AgentDeps(
         drafter=drafter,
         engagements=PostgresEngagementRepo(settings.database_url),
-        publisher=RedisPublisher(r),
+        publisher=publisher,
         max_draft_chars=settings.max_draft_chars,
     )
     with PostgresSaver.from_conn_string(settings.database_url) as saver:
         saver.setup()
-        runner = Runner(r, build_graph(deps, saver), settings)
+        service = ConversationService(build_graph(deps, saver), publisher)
+        runner = Runner(r, service.handle, service.streams, settings)
         runner.ensure_groups()
         try:
             runner.run_forever()

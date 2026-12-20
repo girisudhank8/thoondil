@@ -49,6 +49,7 @@ Outcome = Literal[
     "rejected",
     "blocked_by_policy",
     "engagement_inactive_at_dispatch",
+    "window_closed",
     "stale_decision",
 ]
 
@@ -85,6 +86,12 @@ class ConversationState(TypedDict, total=False):
     pending_draft: dict[str, Any] | None
     decision: dict[str, Any] | None
     outcome: str
+
+
+def request_id_for(draft_id: str) -> str:
+    """Derived from the draft so a retried dispatch reuses the same id and
+    Module 1's guard (check 7) drops the duplicate."""
+    return "req_" + draft_id.removeprefix("drf_")
 
 
 def thread_config(conversation_id: str) -> dict[str, Any]:
@@ -140,9 +147,7 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
         if not is_active(pending.engagement_id):
             return {"outcome": "engagement_inactive_at_dispatch", "pending_draft": None}
         request = OutboundRequest(
-            # Derived from the draft so a retried dispatch reuses the same id and
-            # Module 1's guard (check 7) drops the duplicate.
-            request_id="req_" + pending.draft_id.removeprefix("drf_"),
+            request_id=request_id_for(pending.draft_id),
             case_ref=pending.case_ref,
             engagement_id=pending.engagement_id,
             conversation_id=pending.conversation_id,

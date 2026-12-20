@@ -1,7 +1,8 @@
 """Redis Streams consumer for the conversation agent.
 
-Reads ``msg.inbound`` and ``draft.decision`` in one consumer group. An entry is
-acked only after the graph has handled it (or it was dead-lettered). Retryable
+Reads the given streams in one consumer group and passes each entry to a
+handler. An entry is acked only after the handler returns (or it was
+dead-lettered). Retryable
 failures (drafter down, Redis or Postgres unreachable) leave it pending: the
 next ``run_once`` re-reads this consumer's pending entries first.
 """
@@ -11,22 +12,19 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 import psycopg
 import redis
-from langgraph.graph.state import CompiledStateGraph
 
-from thoondil_contracts import DraftDecision, NormalizedMessage, decode, topics
 from thoondil_conversation.config import Settings
 from thoondil_conversation.drafter import DrafterError
-from thoondil_conversation.graph import handle_decision, handle_inbound
 
 log = logging.getLogger(__name__)
 
 DEADLETTER = "deadletter.conversation"
-STREAMS = (topics.MSG_INBOUND, topics.DRAFT_DECISION)
+Handler = Callable[[str, Mapping], str]
 RETRYABLE = (DrafterError, redis.ConnectionError, redis.TimeoutError, psycopg.OperationalError)
 
 
@@ -38,19 +36,21 @@ class Runner:
     def __init__(
         self,
         r: redis.Redis,
-        graph: CompiledStateGraph,
+        handler: Handler,
+        streams: Sequence[str],
         settings: Settings,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._r = r
-        self._graph = graph
+        self._handler = handler
+        self._streams = tuple(streams)
         self._settings = settings
         self._sleep = sleep
         self._group = settings.consumer_group
         self._consumer = settings.consumer_name
 
     def ensure_groups(self) -> None:
-        for stream in STREAMS:
+        for stream in self._streams:
             try:
                 self._r.xgroup_create(stream, self._group, id="0", mkstream=True)
             except redis.ResponseError as exc:
@@ -59,7 +59,7 @@ class Runner:
 
     def _read(self, last_id: str, block: int | None) -> list[tuple[str, list]]:
         resp = self._r.xreadgroup(
-            self._group, self._consumer, {s: last_id for s in STREAMS}, count=10, block=block
+            self._group, self._consumer, {s: last_id for s in self._streams}, count=10, block=block
         )
         return [(_text(stream), entries) for stream, entries in resp or []]
 
@@ -74,11 +74,6 @@ class Runner:
             DEADLETTER,
             {"stream": stream, "entry_id": entry_id, "error": error[:2000], "payload": payload},
         )
-
-    def _handle(self, stream: str, fields: dict) -> str:
-        if stream == topics.MSG_INBOUND:
-            return handle_inbound(self._graph, decode(fields, NormalizedMessage))
-        return handle_decision(self._graph, decode(fields, DraftDecision))
 
     def run_once(self) -> int:
         """Process one batch: own pending entries first, else new ones.
@@ -95,7 +90,7 @@ class Runner:
                     acked += 1
                     continue
                 try:
-                    outcome = self._handle(stream, fields)
+                    outcome = self._handler(stream, fields)
                 except RETRYABLE as exc:
                     log.warning("retryable failure on %s %s: %s; backing off %ss",
                                 stream, entry_id, exc, self._settings.retry_backoff_s)
@@ -112,7 +107,8 @@ class Runner:
 
     def run_forever(self, stop: threading.Event | None = None) -> None:
         stop = stop or threading.Event()
-        log.info("conversation runner started (group=%s consumer=%s)", self._group, self._consumer)
+        log.info("runner started (group=%s consumer=%s streams=%s)",
+                 self._group, self._consumer, ",".join(self._streams))
         while not stop.is_set():
             try:
                 acked = self.run_once()
