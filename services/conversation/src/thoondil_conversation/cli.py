@@ -6,6 +6,7 @@
   console           live officer console over Redis + Postgres
   seed-engagement   create or update an engagement row (Postgres)
   set-state         move an engagement to a new state (Postgres, transition-checked)
+  eval              reply-quality check on fixed scam openers (stub here, Qwen3 on teammates)
 """
 
 from __future__ import annotations
@@ -150,6 +151,26 @@ def cmd_set_state(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval(args: argparse.Namespace) -> int:
+    from pathlib import Path
+
+    from thoondil_conversation.evals import load_scenarios, render_report, run_eval
+
+    drafter = make_drafter(Settings(drafter=args.drafter))
+    try:
+        drafter.check_ready()
+    except DrafterError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    report = render_report(run_eval(drafter, load_scenarios()), drafter.model_name)
+    if args.out:
+        Path(args.out).write_text(report, encoding="utf-8")
+        print(f"wrote {args.out}")
+    else:
+        print(report)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m thoondil_conversation", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -177,6 +198,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("engagement_id")
     p.add_argument("state", choices=STATES)
     p.set_defaults(func=cmd_set_state)
+
+    p = sub.add_parser("eval", help="reply-quality check on fixed scam openers")
+    p.add_argument("--drafter", choices=["stub", "ollama"], default="stub")
+    p.add_argument("--out", help="write the markdown report here instead of printing it")
+    p.set_defaults(func=cmd_eval)
     return parser
 
 

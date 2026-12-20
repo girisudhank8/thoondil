@@ -5,23 +5,27 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** the shared `contracts/` package and Module 2 (the conversation agent and officer console)
-**Last updated:** 20 Dec 2026, at commit `3228fb3` on `main` and `day1-foundation`
+**Last updated:** 20 Dec 2026, Day 2 on branch `day2-objectives` (local; not pushed or merged)
 
 ## At a glance
 
 | Area | Status |
 |---|---|
 | Docker Compose infra (Postgres, Redis, Ollama in the `llm` profile) | ✅ Written; ⏳ not run yet (needs a Docker-capable laptop) |
-| `contracts/` shared package | ✅ Done (55 tests) |
+| `contracts/` shared package | ✅ Done; Day 2 added outcome, capability, delivery and ledger-slot contracts |
 | Officer console (front end and API) | ✅ Done; checked in the browser |
 | Drafters (stub, Ollama with Qwen3 8B) | ✅ Stub runs here; ⏳ Qwen3 untested (teammate laptop) |
 | LangGraph conversation agent with officer approval | ✅ Done |
 | Redis runner, dev mode, CLI | ✅ Done |
+| Objectives ledger (indicators steer the next reply) | ✅ Done; dev mode uses a labelled stand-in until Module 3 is wired |
+| Platform send window respected before sending | ✅ Done |
+| Console: decision outcome, case notes, delivery status | ✅ Done; checked in the browser |
+| Reply-quality check (`eval`) | ✅ Runs with the stub here; ⏳ Qwen3 run on a teammate laptop |
 | Postgres integration tests (`pytest -m integration`) | ⏳ Written; not run yet (needs Docker) |
 | Real-model end-to-end smoke test | ⏳ To do on a teammate laptop |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-126 tests pass on the light laptop (`.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
+177 tests pass on the light laptop (`.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
 
 ## Completed
 
@@ -51,6 +55,23 @@ Plan: [docs/superpowers/plans/2026-12-20-day1-foundation-conversation-agent.md](
 - **Runner:** a Redis Streams consumer group. It acks an entry only after handling it, retries with backoff when the drafter, Redis or Postgres is down, and moves bad payloads to `deadletter.conversation`.
 - **CLI:** `dev` (in-memory, no Docker or LLM), `run` (live agent), `console` (live console), `seed-engagement` and `set-state`.
 
+### Day 2 (20 Dec 2026): objectives, outcomes, send window
+Plan: [docs/superpowers/plans/2026-12-20-day2-objectives-outcomes-capability.md](docs/superpowers/plans/2026-12-20-day2-objectives-outcomes-capability.md)
+
+- **Contracts:**
+  - `DraftOutcome` on the new topic `draft.outcome`.
+  - `PlatformCapability` with `free_text_allowed()`.
+  - `DeliveryReceipt`.
+  - The ledger slots and the indicator-type → slot map.
+- **Decision outcomes:** for every officer decision the agent publishes what it actually did (sent, rejected, stale, engagement no longer active, window closed, blocked by content rules). The console shows that sentence instead of assuming "sent".
+- **Objectives ledger:** indicators from `indicators.extracted` fill five slots (payment details, other contact, website or app, names and company, location). Repeats are not double-counted. The prompt tells the model what is still unknown, so it asks for one missing thing at a time.
+- **Send window:** the agent keeps the newest `platform.capability` per conversation and holds a reply when the window is closed or a template is required. If Module 1 has reported nothing, the reply is allowed and Module 1's guard checks again.
+- **Console:**
+  - Case notes: what is revealed, what is still unknown, and the send window.
+  - Delivery status chips on AI replies, from `msg.delivery`.
+- **Dev mode:** a stand-in extractor (UPI IDs, emails, phone numbers, WhatsApp and Telegram links, other links), marked DEV in the console. It is not Module 3.
+- **`eval` command:** 8 fixed scam openers (Tanglish, English, Tamil script). It checks each reply for content rules, length, matching script, no disclosure and no personal data.
+
 ## Yet to do
 
 ### Teammate laptop (LLM- and Docker-capable): see the README "Teammate laptop" section
@@ -58,12 +79,13 @@ Plan: [docs/superpowers/plans/2026-12-20-day1-foundation-conversation-agent.md](
 - [ ] Run `pytest -m integration` (Postgres engagement repository; the checkpointer keeps a pending draft across a restart).
 - [ ] End-to-end with Qwen3: simulate a Tanglish message. Check the draft is short, in the same language, has no links, and arrives in about 60 s or less. Then approve and check the `msg.outbound.request` entry.
 - [ ] Measure the draft time on CPU and GPU; decide `qwen3:8b` vs `qwen3:4b`.
+- [ ] Run `python -m thoondil_conversation eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
 
 ### Module 2 next steps (no team day-plan found yet, so this order is a proposal)
 - [ ] Tune the persona prompt (currently a placeholder) on real Tanglish and Tamil scam scripts.
-- [ ] Use `indicators.extracted` from Module 3 (wait up to about 5 s) to fill objective slots so the agent never re-asks.
-- [ ] Respect `platform.capability` (send window, rate budget) before dispatch.
-- [ ] Report the agent's outcome (sent, stale, blocked) back to the console. The console currently says "Sent to the dispatcher" without confirmation.
+- [ ] Use the eval report from Qwen3 to tune the persona prompt.
+- [ ] Wait up to about 5 s for Module 3's indicators before drafting (deferred; today a reply uses the indicators already received).
+- [ ] Respect `rate_budget_left` from `platform.capability` (the send window is done).
 - [ ] Consume `case.control` from Module 4 (today the console writes the state directly).
 - [ ] Read `msg.outbound.recorded` to replace the "approved" AI turn with the actually-sent one.
 - [ ] Docker image for the conversation service.
@@ -73,13 +95,16 @@ Plan: [docs/superpowers/plans/2026-12-20-day1-foundation-conversation-agent.md](
 - While the model is down, officer decisions wait behind the failed message.
 - The console re-reads entire streams every 2 s.
 - The live console can inject simulated messages into the real `msg.inbound` (labelled `simulated: true`). Module 3 should skip those.
+- In dev mode the first reply to a message can be drafted before the stand-in extractor's indicators land; they steer the next reply.
 
 ## Waiting on the team
 
 - [ ] **Engagement states:** confirm Module 4's list; Module 1's "Manual" maps to `taken_over`.
 - [ ] **CorrelationHit field:** `decision` (Module 3's JSON) vs `state` (Module 3's model). The repo uses `decision`.
 - [ ] **OutboundRequest:** Module 2's 8 fields plus `case_ref` and `engagement_id`.
-- [ ] **New topics:** `draft.pending` (Module 2 → console and Module 4) and `draft.decision` (console and Module 4 → Module 2).
+- [ ] **New topics:** `draft.pending` (Module 2 → console and Module 4), `draft.decision` (console and Module 4 → Module 2) and `draft.outcome` (Module 2 → console and Module 4).
+- [ ] **Indicator `type` names (Module 3):** the slot map assumes `upi_id, upi_link, bank_account, ifsc, crypto_wallet, qr_payload, phone, whatsapp_link, telegram_handle, telegram_link, email, url, domain, person_name, company, agency, officer_id, claimed_location`.
+- [ ] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_not_active`).
 - [ ] **`engagements` table:** Module 4 owns it and should replace the provisional `infra/postgres/init.sql`.
 - [ ] **Missing documents:** share the Module 2 design doc and the team day-plan if they exist.
 - [ ] **GitHub default branch:** set it to `main` (Settings → General → Default branch).
@@ -89,3 +114,4 @@ Plan: [docs/superpowers/plans/2026-12-20-day1-foundation-conversation-agent.md](
 | Date | What happened |
 |---|---|
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |
+| 20 Dec 2026 | Day 2 plan written and executed on `day2-objectives`. Decision outcomes, objectives ledger, send window, case notes, delivery status and the `eval` command added. 177 tests pass. Not pushed yet. |

@@ -27,7 +27,7 @@ dev = ["pytest>=8", "httpx>=0.27"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-thoondil_conversation = ["web/static/*"]
+thoondil_conversation = ["web/static/*", "eval_scenarios.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

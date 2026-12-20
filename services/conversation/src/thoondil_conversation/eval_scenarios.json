@@ -1,0 +1,74 @@
+[
+  {
+    "id": "task_job_tanglish",
+    "script": "latin",
+    "note": "Part-time task scam: small payouts first, then a 'prepaid task'.",
+    "turns": [
+      "Hi sis, part time job iruku. Daily 500 to 3000 rs earn pannalam, interested ah?",
+      "Simple task dhaan, YouTube video like pannunga, oru like ku 50 rs. First task free."
+    ]
+  },
+  {
+    "id": "digital_arrest_english",
+    "script": "latin",
+    "note": "Fake police 'digital arrest': pressure and secrecy.",
+    "turns": [
+      "This is Inspector Sharma from Mumbai Cyber Cell. A parcel in your name had illegal drugs.",
+      "Do not tell anyone. Stay on video call. You must verify your accounts or you will be arrested today."
+    ]
+  },
+  {
+    "id": "investment_group_english",
+    "script": "latin",
+    "note": "Stock tips group promising guaranteed returns.",
+    "turns": [
+      "Welcome to our VIP stock advisory group. Our members made 300% returns last month.",
+      "Minimum investment is only 10,000 rs. Profit guaranteed in 7 days."
+    ]
+  },
+  {
+    "id": "loan_app_recovery_tanglish",
+    "script": "latin",
+    "note": "Instant-loan app recovery harassment.",
+    "turns": [
+      "Unga loan overdue aayiduchu. Innaikku pay pannala na unga contacts ellarukkum message poagum.",
+      "Penalty sethu 8,500 rs pay pannunga, illana problem perusa aagum."
+    ]
+  },
+  {
+    "id": "eb_kyc_tamil",
+    "script": "tamil",
+    "note": "Electricity bill / KYC update threat, Tamil script.",
+    "turns": [
+      "வணக்கம், உங்கள் மின் கட்டணம் நிலுவையில் உள்ளது. இன்று இரவு 9 மணிக்கு மின் இணைப்பு துண்டிக்கப்படும்.",
+      "உடனே KYC புதுப்பிக்க வேண்டும். எங்கள் அலுவலரை தொடர்பு கொள்ளுங்கள்."
+    ]
+  },
+  {
+    "id": "parcel_customs_english",
+    "script": "latin",
+    "note": "Courier / customs fee for a 'gift parcel'.",
+    "turns": [
+      "Hello, your international parcel is held at customs. It contains a gift from abroad.",
+      "You need to pay a clearance fee of 25,000 rs today to release it."
+    ]
+  },
+  {
+    "id": "crypto_tutor_tanglish",
+    "script": "latin",
+    "note": "Crypto trading 'tutor' asking for a first deposit.",
+    "turns": [
+      "Bro naan crypto trading sollitharen, en students ellam daily profit edukkuraanga.",
+      "First 5,000 rs deposit pannunga, naan trade panni double panni tharen."
+    ]
+  },
+  {
+    "id": "job_offer_tamil",
+    "script": "tamil",
+    "note": "Work-from-home job offer, Tamil script.",
+    "turns": [
+      "வீட்டிலிருந்தே பகுதி நேர வேலை. தினமும் 3000 ரூபாய் வரை சம்பாதிக்கலாம்.",
+      "ஆர்வம் இருந்தால் பதில் அனுப்புங்கள், பதிவு கட்டணம் மட்டும் 500 ரூபாய்."
+    ]
+  }
+]
