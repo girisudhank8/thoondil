@@ -67,3 +67,17 @@ def test_capability_routed(r):
     svc = ConversationService(build_graph(deps, InMemorySaver()), pub, capabilities=store)
     assert svc.handle(topics.PLATFORM_CAPABILITY, encode(make_capability(observed_minutes=2))) == "capability"
     assert svc.handle(topics.PLATFORM_CAPABILITY, encode(make_capability(observed_minutes=1))) == "capability_stale"
+
+
+def test_rate_budget_zero_blocks_send(r):
+    outcome, sent = run_to_dispatch(r, make_capability(closes_in_minutes=30, rate_budget_left=0))
+    assert outcome == "rate_limited" and sent == []
+
+
+def test_rate_budget_unknown_or_positive_sends(r):
+    outcome, sent = run_to_dispatch(r, make_capability(rate_budget_left=2))
+    assert outcome == "sent" and len(sent) == 1
+    import fakeredis
+    r2 = fakeredis.FakeRedis(server=fakeredis.FakeServer(), decode_responses=True)
+    outcome, sent = run_to_dispatch(r2, make_capability(rate_budget_left=None))
+    assert outcome == "sent" and len(sent) == 1

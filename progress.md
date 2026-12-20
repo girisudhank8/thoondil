@@ -5,7 +5,7 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** the shared `contracts/` package and Module 2 (the conversation agent and officer console)
-**Last updated:** 20 Dec 2026, Day 2 on `main` and `day2-objectives`
+**Last updated:** 20 Dec 2026, Day 3 on branch `day3-takeover` (local; not pushed or merged)
 
 ## At a glance
 
@@ -20,12 +20,13 @@ The running record of what is built, what is left and what is waiting on the tea
 | Objectives ledger (indicators steer the next reply) | ✅ Done; dev mode uses a labelled stand-in until Module 3 is wired |
 | Platform send window respected before sending | ✅ Done |
 | Console: decision outcome, case notes, delivery status | ✅ Done; checked in the browser |
+| Officer take-over replies (AI keeps the history) | ✅ Done; checked in the browser |
 | Reply-quality check (`eval`) | ✅ Runs with the stub here; ⏳ Qwen3 run on a teammate laptop |
 | Postgres integration tests (`pytest -m integration`) | ⏳ Written; not run yet (needs Docker) |
 | Real-model end-to-end smoke test | ⏳ To do on a teammate laptop |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-178 tests pass on the light laptop (`.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
+192 tests pass on the light laptop (`.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
 
 ## Completed
 
@@ -72,6 +73,13 @@ Plan: [docs/superpowers/plans/2026-12-20-day2-objectives-outcomes-capability.md]
 - **Dev mode:** a stand-in extractor (UPI IDs, emails, phone numbers, WhatsApp and Telegram links, other links), marked DEV in the console. It is not Module 3.
 - **`eval` command:** 8 fixed scam openers (Tanglish, English, Tamil script). It checks each reply for content rules, length, matching script, no disclosure and no personal data.
 
+### Day 3 (20 Dec 2026): take-over replies, shared history, message budget
+Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md)
+
+- **Officer replies while taken over:** after "Take over", the draft panel becomes a reply box. The officer's text goes out as an `OutboundRequest` with `origin: human_manual` and `approved_by`, under the same content rule. It is refused unless the engagement is `taken_over`. The transcript labels these "Officer (manual)".
+- **Shared history:** the agent records officer replies, and when the AI resumes, its next draft sees them in order. It never mistakes its own replies for the officer's.
+- **Message budget:** a known `rate_budget_left` of 0 holds the reply (outcome `rate_limited`, shown in the console).
+
 ## Yet to do
 
 ### Teammate laptop (LLM- and Docker-capable): see the README "Teammate laptop" section
@@ -85,7 +93,6 @@ Plan: [docs/superpowers/plans/2026-12-20-day2-objectives-outcomes-capability.md]
 - [ ] Tune the persona prompt (currently a placeholder) on real Tanglish and Tamil scam scripts.
 - [ ] Use the eval report from Qwen3 to tune the persona prompt.
 - [ ] Wait up to about 5 s for Module 3's indicators before drafting (deferred; today a reply uses the indicators already received).
-- [ ] Respect `rate_budget_left` from `platform.capability` (the send window is done).
 - [ ] Consume `case.control` from Module 4 (today the console writes the state directly).
 - [ ] Read `msg.outbound.recorded` to replace the "approved" AI turn with the actually-sent one.
 - [ ] Docker image for the conversation service.
@@ -114,4 +121,5 @@ Plan: [docs/superpowers/plans/2026-12-20-day2-objectives-outcomes-capability.md]
 | Date | What happened |
 |---|---|
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |
+| 20 Dec 2026 | Day 3 plan written and executed on `day3-takeover`: officer take-over replies, shared history, message budget. 192 tests pass. Not pushed yet. |
 | 20 Dec 2026 | Day 2 plan written and executed on `day2-objectives`. Decision outcomes, objectives ledger, send window, case notes, delivery status and the `eval` command added. 178 tests pass. Pushed to GitHub as `day2-objectives` and `main`. |

@@ -91,3 +91,7 @@ def test_topic_models_day2():
     assert topics.TOPIC_MODEL[topics.MSG_DELIVERY] is DeliveryReceipt
     o = outcome()
     assert decode(encode(o), DraftOutcome) == o
+
+
+def test_outcome_rate_limited_valid():
+    assert outcome(outcome="rate_limited").outcome == "rate_limited"

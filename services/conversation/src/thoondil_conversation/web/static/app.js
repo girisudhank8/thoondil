@@ -26,6 +26,7 @@ const OUTCOME_TEXT = {
   blocked_by_policy: () => "Not sent: the text breaks the content rules.",
   engagement_inactive_at_dispatch: () => "Not sent: the engagement is no longer active.",
   window_closed: () => "Not sent: the platform's reply window is closed.",
+  rate_limited: () => "Not sent: the platform's message budget is used up.",
   stale_decision: () => "Not sent: a newer message replaced this draft.",
 };
 const DELIVERY_TEXT = {
@@ -252,29 +253,38 @@ function currentDraft() {
   return state.pending.find((d) => d.conversation_id === state.selected) || null;
 }
 
+function selectedEngagement() {
+  const conv = state.conversations.find((c) => c.conversation_id === state.selected);
+  return conv ? state.engagements.find((e) => e.id === conv.engagement_id) || null : null;
+}
+
 function renderDraftPanel(force = false) {
   const panel = $("draft-panel");
-  const draft = currentDraft();
-  const draftId = draft ? draft.draft_id : null;
+  const eng = selectedEngagement();
+  const takenOver = Boolean(state.selected && eng && eng.state === "taken_over");
+  // While taken over the officer writes the replies: an old AI draft is set aside
+  // (it would be refused at dispatch anyway).
+  const draft = takenOver ? null : currentDraft();
+  const panelKey = takenOver ? `manual:${state.selected}` : (draft ? draft.draft_id : null);
 
-  if (!force && draftId === state.shownDraftId) {
+  if (!force && panelKey === state.shownDraftId) {
     updateDraftButtons();
+    updateManualButton();
     return;
   }
-  state.shownDraftId = draftId;
+  state.shownDraftId = panelKey;
+
+  if (takenOver) {
+    panel.replaceChildren(manualReplyForm());
+    updateManualButton();
+    return;
+  }
 
   if (!state.selected) {
     panel.replaceChildren(el("p", { class: "empty" }, "Select a conversation to review its draft."));
     return;
   }
   if (!draft) {
-    const conv = state.conversations.find((c) => c.conversation_id === state.selected);
-    const eng = conv && state.engagements.find((e) => e.id === conv.engagement_id);
-    if (eng && eng.state === "taken_over") {
-      panel.replaceChildren(manualReplyForm());
-      updateManualButton();
-      return;
-    }
     const why = eng && eng.state !== "active"
       ? `Engagement is ${eng.state.replace("_", " ")}: the AI does not draft replies.`
       : "No draft awaiting approval. A new suspect message produces one.";

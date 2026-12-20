@@ -52,6 +52,7 @@ Outcome = Literal[
     "blocked_by_policy",
     "engagement_inactive_at_dispatch",
     "window_closed",
+    "rate_limited",
     "stale_decision",
 ]
 
@@ -160,6 +161,8 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
         if cap is not None and not free_text_allowed(cap, deps.clock()):
             # Unknown capability is allowed: Module 1's guard re-checks the window.
             return {"outcome": "window_closed", "pending_draft": None}
+        if cap is not None and cap.rate_budget_left == 0:
+            return {"outcome": "rate_limited", "pending_draft": None}
         request = OutboundRequest(
             request_id=request_id_for(pending.draft_id),
             case_ref=pending.case_ref,

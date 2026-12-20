@@ -26,6 +26,7 @@ Open <http://127.0.0.1:8765>. Then:
 2. Send a simulated suspect message, for example `Pay 500 to quickdeals@okaxis, WhatsApp wa.me/919876543210`.
 3. Approve, edit or reject the STUB draft. The panel then says what the agent actually did (sent, or why not).
 4. Check **Case notes**: what the suspect has revealed so far, what is still unknown, and the platform's send window. In dev mode a stand-in extractor fills it (marked DEV); Module 3 replaces it.
+5. Click **Take over** on `eng_demo`. The draft panel becomes an officer reply box: what you type is sent as an officer message. Click **Resume AI** and the AI continues, knowing what you said.
 
 Reply-quality check with the stub (the Tamil-script scenarios fail `script_match`, because the stub only answers in English):
 
@@ -77,8 +78,8 @@ Tests (Docker-backed `integration` tests are skipped by default):
 ## Rules the agent enforces
 
 - It drafts and sends only while the engagement is `active`.
-- It does not send when Module 1 reports the platform's reply window is closed or a template is required. If Module 1 has reported nothing, it sends, and Module 1's guard checks again.
+- It does not send when Module 1 reports the platform's reply window is closed, a template is required, or the message budget is used up. If Module 1 has reported nothing, it sends, and Module 1's guard checks again.
 - It steers each reply toward the first objective still unknown: payment details, then other contact, website or app, names and company, location.
-- Every outbound request carries the approving officer (`approved_by`).
+- Every outbound request carries the approving officer (`approved_by`). While an engagement is taken over, only officer-typed replies go out (`origin: human_manual`), under the same content rule.
 - Outbound text is text only: no links and no files. This is checked when the draft is made and again on the officer's edit.
 - Simulated messages, stub drafts and dev mode are labelled in the console.

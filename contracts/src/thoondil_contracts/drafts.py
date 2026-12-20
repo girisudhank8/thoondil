@@ -19,6 +19,7 @@ DraftOutcomeKind = Literal[
     "blocked_by_policy",
     "engagement_inactive_at_dispatch",
     "window_closed",
+    "rate_limited",
     "stale_decision",
 ]
 
