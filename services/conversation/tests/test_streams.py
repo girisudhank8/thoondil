@@ -62,3 +62,9 @@ def test_transcript_orders_by_time_not_cross_stream_entry_id():
     outbound = [("200-0", make_outbound("req_1", text="earlier ai reply", minutes=1))]
     items = transcript("conv_1", inbound, outbound)
     assert [i.text for i in items] == ["earlier ai reply", "later suspect msg"]
+
+
+def test_classify_tolerates_reply_to_message_in_other_conversation():
+    drafts = [("5-0", make_draft("drf_x", "conv_a", in_reply_to_message_id="msg_b1"))]
+    inbound = [("1-0", make_msg("msg_b1", conversation_id="conv_b"))]
+    assert classify_drafts(drafts, [], inbound) == {"drf_x": "pending"}

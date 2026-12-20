@@ -74,7 +74,10 @@ def classify_drafts(
     status: dict[str, DraftStatus] = {}
     for entry_id, draft in drafts:
         replied = inbound_key.get(draft.in_reply_to_message_id)
-        newer_inbound = replied is not None and latest_inbound[draft.conversation_id] > replied
+        newer_inbound = (
+            replied is not None
+            and latest_inbound.get(draft.conversation_id, replied) > replied
+        )
         if draft.draft_id in decided:
             status[draft.draft_id] = "decided"
         elif latest_draft[draft.conversation_id] > entry_key(entry_id) or newer_inbound:

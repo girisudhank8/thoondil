@@ -202,3 +202,36 @@ def test_redelivery_after_drafter_error_retries_the_draft(env):
     assert handle_inbound(graph, msg) == "awaiting_approval"
     assert len(published(pub, topics.DRAFT_PENDING)) == 1
     assert [t["text"] for t in drafter.calls[-1]] == ["hi"]
+
+
+def test_dispatch_failure_is_retried_not_dropped(env):
+    import redis
+
+    graph, pub, _, _ = env
+    handle_inbound(graph, make_msg("msg_1", "hi"))
+    [d] = published(pub, topics.DRAFT_PENDING)
+    real_publish = pub.publish
+    calls = {"n": 0}
+
+    def flaky(topic, model):
+        if topic == topics.MSG_OUTBOUND_REQUEST and calls["n"] == 0:
+            calls["n"] += 1
+            raise redis.ConnectionError("redis blip")
+        return real_publish(topic, model)
+
+    pub.publish = flaky
+    with pytest.raises(redis.ConnectionError):
+        handle_decision(graph, decide(d))
+    assert handle_decision(graph, decide(d)) == "sent"  # redelivered decision resumes dispatch
+    [req] = published(pub, topics.MSG_OUTBOUND_REQUEST)
+    assert req.approved_by == "OFC-7"
+
+
+def test_request_id_is_derived_from_draft_id(env):
+    # A retried dispatch reuses the same request_id, so Module 1's guard drops a duplicate send.
+    graph, pub, _, _ = env
+    handle_inbound(graph, make_msg("msg_1", "hi"))
+    [d] = published(pub, topics.DRAFT_PENDING)
+    handle_decision(graph, decide(d))
+    [req] = published(pub, topics.MSG_OUTBOUND_REQUEST)
+    assert req.request_id == "req_" + d.draft_id.removeprefix("drf_")

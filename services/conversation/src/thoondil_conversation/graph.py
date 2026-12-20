@@ -140,7 +140,9 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
         if not is_active(pending.engagement_id):
             return {"outcome": "engagement_inactive_at_dispatch", "pending_draft": None}
         request = OutboundRequest(
-            request_id=new_id("req"),
+            # Derived from the draft so a retried dispatch reuses the same id and
+            # Module 1's guard (check 7) drops the duplicate.
+            request_id="req_" + pending.draft_id.removeprefix("drf_"),
             case_ref=pending.case_ref,
             engagement_id=pending.engagement_id,
             conversation_id=pending.conversation_id,
@@ -211,7 +213,16 @@ def handle_decision(graph: CompiledStateGraph, decision: DraftDecision) -> Outco
     config = thread_config(decision.conversation_id)
     snapshot = graph.get_state(config)
     pending = snapshot.values.get("pending_draft") or {}
-    if snapshot.next != ("review",) or pending.get("draft_id") != decision.draft_id:
+    if pending.get("draft_id") != decision.draft_id:
+        return "stale_decision"
+    if snapshot.next == ("dispatch",):
+        # Redelivered decision whose dispatch failed mid-way (Redis or Postgres
+        # blip): retry the dispatch instead of dropping an approved reply.
+        recorded = snapshot.values.get("decision") or {}
+        if recorded.get("draft_id") == decision.draft_id:
+            return _outcome(graph.invoke(None, config))
+        return "stale_decision"
+    if snapshot.next != ("review",):
         return "stale_decision"
     result = graph.invoke(
         Command(resume=decision.model_dump(mode="json", by_alias=True)), config
