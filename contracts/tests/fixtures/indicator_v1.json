@@ -1,0 +1,17 @@
+{
+    "indicator_id": "ind_01J9A",
+    "case_ref": "TNCCPS/2026/0142",
+    "conversation_id": "conv_tg_8842",
+    "source_message_id": "msg_01J9Z",
+    "source_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    "type": "upi_id",
+    "value": "quickdeals@okaxis",
+    "value_norm": "quickdeals@okaxis",
+    "class": "observed",
+    "span": [38, 55],
+    "detector": "upi.regex.v1",
+    "valid_format": true,
+    "confidence": 0.97,
+    "derived": [{"type": "upi_handle_app", "value": "Google Pay", "class": "inference"}],
+    "pass": "detectors"
+}

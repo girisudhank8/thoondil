@@ -13,3 +13,8 @@ def load_fixture(name: str) -> dict:
 @pytest.fixture
 def nm_dict() -> dict:
     return load_fixture("normalized_message_v1.json")
+
+
+@pytest.fixture
+def load_json():
+    return load_fixture

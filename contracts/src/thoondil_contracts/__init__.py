@@ -1,6 +1,9 @@
 """Shared message contracts for the Thoondil honeypot modules."""
 
+from thoondil_contracts import topics
 from thoondil_contracts._base import ContractError, Sha256Hex, WireModel
+from thoondil_contracts.bus import PAYLOAD_FIELD, decode, encode
+from thoondil_contracts.content_rules import LINK_RE, ContentCheck, check_outbound_text
 from thoondil_contracts.control import (
     COMMAND_TARGET,
     CaseControl,
@@ -8,6 +11,8 @@ from thoondil_contracts.control import (
     allowed_commands,
     apply_command,
 )
+from thoondil_contracts.correlation import CorrelationHit, Endpoint, SharedItem
+from thoondil_contracts.drafts import DraftAction, DraftDecision, DraftPending
 from thoondil_contracts.engagement import (
     TERMINAL_STATES,
     TRANSITIONS,
@@ -24,26 +29,69 @@ from thoondil_contracts.hashing import (
     sha256_hex,
 )
 from thoondil_contracts.ids import new_id
+from thoondil_contracts.indicators import (
+    DerivedIndicator,
+    ExtractionPass,
+    Indicator,
+    IndicatorClass,
+    IndicatorsExtracted,
+)
+from thoondil_contracts.messages import (
+    Attachment,
+    AuthorRole,
+    Direction,
+    NormalizedMessage,
+    Origin,
+    PolicyVerdict,
+    Sender,
+)
+from thoondil_contracts.outbound import OutboundRequest
 
 __all__ = [
     "COMMAND_TARGET",
+    "GENESIS_HASH",
+    "LINK_RE",
+    "PAYLOAD_FIELD",
     "TERMINAL_STATES",
     "TRANSITIONS",
+    "Attachment",
+    "AuthorRole",
     "CaseControl",
+    "ContentCheck",
+    "ContractError",
     "ControlCommand",
+    "CorrelationHit",
+    "DerivedIndicator",
+    "Direction",
+    "DraftAction",
+    "DraftDecision",
+    "DraftPending",
+    "Endpoint",
     "EngagementState",
+    "ExtractionPass",
+    "Indicator",
+    "IndicatorClass",
+    "IndicatorsExtracted",
     "InvalidTransition",
+    "NormalizedMessage",
+    "Origin",
+    "OutboundRequest",
+    "PolicyVerdict",
+    "Sender",
+    "Sha256Hex",
+    "SharedItem",
+    "WireModel",
     "ai_may_send",
     "allowed_commands",
     "apply_command",
-    "transition",
-    "GENESIS_HASH",
-    "ContractError",
-    "Sha256Hex",
-    "WireModel",
     "canonical_sha256",
     "chain_link",
+    "check_outbound_text",
+    "decode",
+    "encode",
     "new_id",
     "sha256_file",
     "sha256_hex",
+    "topics",
+    "transition",
 ]

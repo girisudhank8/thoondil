@@ -1,0 +1,13 @@
+{
+    "schema": "correlation_hit/1",
+    "hit_id": "hit_01J9A",
+    "case_ref": "TNCCPS/2026/0142",
+    "a": {"conversation_id": "conv_tg_8842", "account": "telegram:551203"},
+    "b": {"conversation_id": "conv_web_shopb_01", "account": "website:growfast.test"},
+    "strength": "exact",
+    "meaning": "same_payee",
+    "shared": [{"type": "upi_id", "value": "quickdeals@okaxis", "indicator_ids": ["ind_01J9a", "ind_01J9b"], "specificity": 3.2}],
+    "score": 3.2,
+    "caveat": "Shared payout point. Not proof of the same operator.",
+    "decision": "pending"
+}
