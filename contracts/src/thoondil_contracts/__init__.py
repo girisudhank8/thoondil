@@ -3,6 +3,7 @@
 from thoondil_contracts import topics
 from thoondil_contracts._base import ContractError, Sha256Hex, WireModel
 from thoondil_contracts.bus import PAYLOAD_FIELD, decode, encode
+from thoondil_contracts.capability import PlatformCapability, free_text_allowed
 from thoondil_contracts.content_rules import LINK_RE, ContentCheck, check_outbound_text
 from thoondil_contracts.control import (
     COMMAND_TARGET,
@@ -12,7 +13,14 @@ from thoondil_contracts.control import (
     apply_command,
 )
 from thoondil_contracts.correlation import CorrelationHit, Endpoint, SharedItem
-from thoondil_contracts.drafts import DraftAction, DraftDecision, DraftPending
+from thoondil_contracts.delivery import DeliveryReceipt, DeliveryStatus
+from thoondil_contracts.drafts import (
+    DraftAction,
+    DraftDecision,
+    DraftOutcome,
+    DraftOutcomeKind,
+    DraftPending,
+)
 from thoondil_contracts.engagement import (
     TERMINAL_STATES,
     TRANSITIONS,
@@ -36,6 +44,7 @@ from thoondil_contracts.indicators import (
     IndicatorClass,
     IndicatorsExtracted,
 )
+from thoondil_contracts.ledger import INDICATOR_SLOT, SLOTS, LedgerSlot, slot_for
 from thoondil_contracts.messages import (
     Attachment,
     AuthorRole,
@@ -48,6 +57,16 @@ from thoondil_contracts.messages import (
 from thoondil_contracts.outbound import OutboundRequest
 
 __all__ = [
+    "slot_for",
+    "LedgerSlot",
+    "SLOTS",
+    "INDICATOR_SLOT",
+    "DraftOutcomeKind",
+    "DraftOutcome",
+    "DeliveryStatus",
+    "DeliveryReceipt",
+    "free_text_allowed",
+    "PlatformCapability",
     "COMMAND_TARGET",
     "GENESIS_HASH",
     "LINK_RE",

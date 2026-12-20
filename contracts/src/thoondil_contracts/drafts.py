@@ -1,5 +1,6 @@
 """Draft review messages: ``draft.pending`` (Module 2 -> console / Module 4) and
-``draft.decision`` (console / Module 4 -> Module 2). Proposed on Day 1."""
+``draft.decision`` (console / Module 4 -> Module 2). Proposed on Day 1.
+``draft.outcome`` (Module 2 -> console / Module 4) proposed on Day 2."""
 
 from __future__ import annotations
 
@@ -12,6 +13,14 @@ from thoondil_contracts.hashing import sha256_hex
 from thoondil_contracts.messages import PolicyVerdict
 
 DraftAction = Literal["approve", "edit", "reject"]
+DraftOutcomeKind = Literal[
+    "sent",
+    "rejected",
+    "blocked_by_policy",
+    "engagement_inactive_at_dispatch",
+    "window_closed",
+    "stale_decision",
+]
 
 
 class DraftPending(WireModel):
@@ -52,4 +61,22 @@ class DraftDecision(WireModel):
                 raise ValueError("action 'edit' requires non-blank edited_text")
         elif self.edited_text is not None:
             raise ValueError(f"action {self.action!r} must not carry edited_text")
+        return self
+
+
+class DraftOutcome(WireModel):
+    """``draft.outcome`` (Module 2 -> console / Module 4): what the agent did with a decision."""
+
+    schema_: Literal["draft_outcome/1"] = Field("draft_outcome/1", alias="schema")
+    draft_id: str
+    conversation_id: str
+    outcome: DraftOutcomeKind
+    officer_id: str
+    request_id: str | None = None
+    at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _request_id_iff_sent(self) -> DraftOutcome:
+        if (self.outcome == "sent") != (self.request_id is not None):
+            raise ValueError("request_id is required for 'sent' and forbidden otherwise")
         return self
