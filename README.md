@@ -26,10 +26,10 @@ Open <http://127.0.0.1:8765>. Then:
 2. Send a simulated suspect message.
 3. Approve, edit or reject the STUB draft.
 
-Tests that need no Docker:
+Tests (Docker-backed `integration` tests are skipped by default):
 
 ```powershell
-.venv\Scripts\python -m pytest contracts services/conversation -m "not integration"
+.venv\Scripts\python -m pytest
 ```
 
 ## Teammate laptop (LLM-capable)
