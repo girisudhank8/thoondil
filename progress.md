@@ -5,7 +5,7 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** the shared `contracts/` package and Module 2 (the conversation agent and officer console)
-**Last updated:** 20 Dec 2026, Day 2 on branch `day2-objectives` (local; not pushed or merged)
+**Last updated:** 20 Dec 2026, Day 2 on `main` and `day2-objectives`
 
 ## At a glance
 
@@ -114,4 +114,4 @@ Plan: [docs/superpowers/plans/2026-12-20-day2-objectives-outcomes-capability.md]
 | Date | What happened |
 |---|---|
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |
-| 20 Dec 2026 | Day 2 plan written and executed on `day2-objectives`. Decision outcomes, objectives ledger, send window, case notes, delivery status and the `eval` command added. 178 tests pass. Not pushed yet. |
+| 20 Dec 2026 | Day 2 plan written and executed on `day2-objectives`. Decision outcomes, objectives ledger, send window, case notes, delivery status and the `eval` command added. 178 tests pass. Pushed to GitHub as `day2-objectives` and `main`. |
