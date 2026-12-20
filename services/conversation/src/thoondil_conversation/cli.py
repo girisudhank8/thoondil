@@ -28,7 +28,11 @@ from thoondil_conversation.graph import AgentDeps, build_graph
 from thoondil_conversation.ports import RedisPublisher
 from thoondil_conversation.runner import Runner
 from thoondil_conversation.service import ConversationService
-from thoondil_conversation.stores import RedisCapabilityStore, RedisLedgerStore
+from thoondil_conversation.stores import (
+    RedisCapabilityStore,
+    RedisLedgerStore,
+    RedisManualTurnStore,
+)
 
 STATES = [s.value for s in EngagementState]
 
@@ -43,6 +47,7 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner, Runner]:
     publisher = RedisPublisher(app.state.redis)
     ledger = RedisLedgerStore(app.state.redis)
     capabilities = RedisCapabilityStore(app.state.redis)
+    manual = RedisManualTurnStore(app.state.redis)
     deps = AgentDeps(
         drafter=StubDrafter(),
         engagements=app.state.repo,
@@ -50,9 +55,11 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner, Runner]:
         max_draft_chars=settings.max_draft_chars,
         ledger=ledger,
         capabilities=capabilities,
+        manual=manual,
     )
     service = ConversationService(build_graph(deps, InMemorySaver()), publisher, ledger=ledger,
-                                  capabilities=capabilities)
+                                  capabilities=capabilities, manual=manual)
+    app.state.agent_service = service
     runner = Runner(app.state.redis, service.handle, service.streams, settings)
     runner.ensure_groups()
     extractor = Runner(
@@ -97,6 +104,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     publisher = RedisPublisher(r)
     ledger = RedisLedgerStore(r)
     capabilities = RedisCapabilityStore(r)
+    manual = RedisManualTurnStore(r)
     deps = AgentDeps(
         drafter=drafter,
         engagements=PostgresEngagementRepo(settings.database_url),
@@ -104,11 +112,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         max_draft_chars=settings.max_draft_chars,
         ledger=ledger,
         capabilities=capabilities,
+        manual=manual,
     )
     with PostgresSaver.from_conn_string(settings.database_url) as saver:
         saver.setup()
         service = ConversationService(build_graph(deps, saver), publisher, ledger=ledger,
-                                  capabilities=capabilities)
+                                  capabilities=capabilities, manual=manual)
         runner = Runner(r, service.handle, service.streams, settings)
         runner.ensure_groups()
         try:

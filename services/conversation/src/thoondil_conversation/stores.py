@@ -4,6 +4,8 @@
   suspect has revealed so far, by objectives-ledger slot.
 * ``capability:latest`` (hash): conversation_id -> newest PlatformCapability JSON
   from Module 1.
+* ``manual:{conversation_id}`` (hash): request_id -> what an officer typed while
+  the engagement was taken over, so the AI knows it when it resumes.
 """
 
 from __future__ import annotations
@@ -11,14 +13,18 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol
 
+import json
+
 import redis
 from pydantic import BaseModel
 
+from thoondil_conversation.prompts import Turn
 from thoondil_contracts import (
     SLOTS,
     IndicatorClass,
     IndicatorsExtracted,
     LedgerSlot,
+    OutboundRequest,
     PlatformCapability,
     slot_for,
 )
@@ -100,3 +106,25 @@ class RedisCapabilityStore:
     def get(self, conversation_id: str) -> PlatformCapability | None:
         raw = self._r.hget(CAPABILITY_KEY, conversation_id)
         return None if raw is None else PlatformCapability.from_wire(raw)
+
+
+class ManualTurnStore(Protocol):
+    def add(self, req: OutboundRequest) -> bool: ...
+    def turns(self, conversation_id: str) -> list[Turn]: ...
+
+
+class RedisManualTurnStore:
+    def __init__(self, r: redis.Redis) -> None:
+        self._r = r
+
+    def add(self, req: OutboundRequest) -> bool:
+        """Remember an officer-typed reply; False when it is already known."""
+        value = json.dumps({"text": req.text, "message_id": req.request_id,
+                            "at": req.not_before.isoformat()})
+        return bool(self._r.hsetnx(f"manual:{req.conversation_id}", req.request_id, value))
+
+    def turns(self, conversation_id: str) -> list[Turn]:
+        rows = [json.loads(v) for v in self._r.hvals(f"manual:{conversation_id}")]
+        rows.sort(key=lambda row: (row["at"], row["message_id"]))
+        return [{"role": "investigator", "text": row["text"], "message_id": row["message_id"]}
+                for row in rows]

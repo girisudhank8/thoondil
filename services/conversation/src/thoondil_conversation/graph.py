@@ -39,7 +39,7 @@ from thoondil_conversation.drafter import Drafter
 from thoondil_conversation.engagements import EngagementRepo
 from thoondil_conversation.ports import Publisher
 from thoondil_conversation.prompts import Turn
-from thoondil_conversation.stores import CapabilityStore, LedgerStore
+from thoondil_conversation.stores import CapabilityStore, LedgerStore, ManualTurnStore
 
 Outcome = Literal[
     "ignored",
@@ -69,6 +69,7 @@ class AgentDeps:
     clock: Callable[[], datetime] = field(default=utcnow)
     ledger: LedgerStore | None = None
     capabilities: CapabilityStore | None = None
+    manual: ManualTurnStore | None = None
 
 
 def merge_turns(left: list[Turn] | None, right: list[Turn] | None) -> list[Turn]:
@@ -109,7 +110,11 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
     def ingest(state: ConversationState) -> dict[str, Any]:
         msg = NormalizedMessage.model_validate(state["incoming"])
         turn: Turn = {"role": "suspect", "text": msg.text, "message_id": msg.message_id}
-        return {"turns": [turn], "pending_draft": None, "decision": None, "outcome": "ingested"}
+        # Officer replies sent while taken over came before this message; merge_turns
+        # drops the ones the thread already has.
+        earlier = deps.manual.turns(msg.conversation_id) if deps.manual else []
+        return {"turns": [*earlier, turn], "pending_draft": None, "decision": None,
+                "outcome": "ingested"}
 
     def gate(state: ConversationState) -> dict[str, Any]:
         if not is_active(state["engagement_id"]):
