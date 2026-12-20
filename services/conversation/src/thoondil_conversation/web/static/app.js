@@ -11,12 +11,39 @@ const COMMAND_LABELS = {
   terminate: "Terminate",
 };
 
+const OUTCOME_POLL_MS = 1000;
+const OUTCOME_TIMEOUT_MS = 15000;
+const SLOT_LABELS = {
+  payment_identifier: "Payment details",
+  alternate_contact: "Other contact",
+  platform_or_website: "Website or app",
+  operator_names: "Names and company",
+  claimed_location: "Claimed location",
+};
+const OUTCOME_TEXT = {
+  sent: (o) => `Sent to Module 1 for delivery (request ${o.request_id}).`,
+  rejected: () => "Rejected. Nothing was sent.",
+  blocked_by_policy: () => "Not sent: the text breaks the content rules.",
+  engagement_inactive_at_dispatch: () => "Not sent: the engagement is no longer active.",
+  window_closed: () => "Not sent: the platform's reply window is closed.",
+  stale_decision: () => "Not sent: a newer message replaced this draft.",
+};
+const DELIVERY_TEXT = {
+  queued: "queued",
+  sent: "sent",
+  delivered: "delivered",
+  read: "read",
+  failed: "delivery failed",
+  rejected_by_guard: "blocked by Module 1",
+};
+
 const state = {
   meta: null,
   engagements: [],
   conversations: [],
   pending: [],
   transcript: [],
+  context: null,
   selected: null,
   shownDraftId: null,
   busy: false,
@@ -167,9 +194,58 @@ function renderTranscript() {
           "·",
           fmtTime(item.at),
           item.simulated ? el("span", { class: "badge badge-sim" }, "SIMULATED") : null,
-          item.approved_by ? `· approved by ${item.approved_by}` : null)))
+          item.approved_by ? `· approved by ${item.approved_by}` : null,
+          item.kind === "ai" ? deliveryChip(item) : null)))
   );
   if (wasAtBottom) list.scrollTop = list.scrollHeight;
+}
+
+function deliveryChip(item) {
+  if (!item.delivery_status) return el("span", { class: "chip chip-wait" }, "awaiting Module 1");
+  const bad = item.delivery_status === "failed" || item.delivery_status === "rejected_by_guard";
+  const label = DELIVERY_TEXT[item.delivery_status] || item.delivery_status;
+  return el("span", {
+    class: bad ? "chip chip-bad" : "chip chip-ok",
+    title: item.delivery_reason || null,
+  }, item.delivery_reason ? `${label}: ${item.delivery_reason}` : label);
+}
+
+function renderCaseNotes() {
+  const box = $("case-notes");
+  if (!changed("case-notes", [state.context, state.selected])) return;
+  if (!state.selected || !state.context) {
+    box.replaceChildren(el("p", { class: "empty" }, "Select a conversation."));
+    return;
+  }
+  const ctx = state.context;
+  const revealed = ctx.ledger.length
+    ? el("ul", { class: "notes-list" },
+        ctx.ledger.map((e) =>
+          el("li", {},
+            el("span", { class: "note-slot" }, SLOT_LABELS[e.slot] || e.slot),
+            el("span", { class: "note-value" }, e.value),
+            el("span", { class: `badge badge-${e.cls}` }, e.cls),
+            e.detector.startsWith("dev-stub.")
+              ? el("span", { class: "badge badge-dev", title: "Found by the dev stand-in, not Module 3" }, "DEV")
+              : null)))
+    : el("p", { class: "empty" }, "Nothing revealed yet.");
+  const missing = ctx.missing.length
+    ? el("p", { class: "notes-missing" }, ctx.missing.map((m) => SLOT_LABELS[m] || m).join(" · "))
+    : el("p", { class: "notes-missing" }, "All objectives found.");
+  let windowText = "Unknown (no update from Module 1). Module 1 checks it before sending.";
+  if (ctx.window === "open") {
+    const closes = ctx.capability.window_closes_at;
+    windowText = closes ? `Open until ${fmtTime(closes)}` : "Open";
+  } else if (ctx.window === "closed") {
+    windowText = ctx.capability.template_required
+      ? "Closed: the platform needs a template message"
+      : "Closed: free-text replies are not allowed now";
+  }
+  box.replaceChildren(
+    el("h3", {}, "Revealed so far"), revealed,
+    el("h3", {}, "Still unknown"), missing,
+    el("h3", {}, "Send window"),
+    el("p", { class: `window window-${ctx.window}` }, windowText));
 }
 
 function currentDraft() {
@@ -257,6 +333,7 @@ function renderAll() {
   renderConversations();
   renderTranscript();
   renderDraftPanel();
+  renderCaseNotes();
   $("officer-id").classList.toggle("missing", !officerId());
 }
 
@@ -274,9 +351,16 @@ async function refresh() {
     ]);
     Object.assign(state, { meta, engagements, conversations, pending });
     if (!state.selected && conversations.length) state.selected = conversations[0].conversation_id;
-    state.transcript = state.selected
-      ? await api(`/api/conversations/${encodeURIComponent(state.selected)}/transcript`)
-      : [];
+    if (state.selected) {
+      const cid = encodeURIComponent(state.selected);
+      [state.transcript, state.context] = await Promise.all([
+        api(`/api/conversations/${cid}/transcript`),
+        api(`/api/conversations/${cid}/context`),
+      ]);
+    } else {
+      state.transcript = [];
+      state.context = null;
+    }
     renderAll();
   } catch (err) {
     console.error("refresh failed", err);
@@ -306,13 +390,35 @@ async function decide(draft, action) {
     await api(`/api/drafts/${encodeURIComponent(draft.draft_id)}/decision`, { method: "POST", body });
     state.pending = state.pending.filter((d) => d.draft_id !== draft.draft_id);
     renderDraftPanel(true);
-    const panel = $("draft-panel");
-    panel.prepend(el("p", { class: "notice" },
-      body.action === "reject" ? "Draft rejected. Nothing will be sent." : "Approved. Sent to the dispatcher."));
+    const notice = el("p", { class: "notice" }, "Decision recorded. Waiting for the agent…");
+    $("draft-panel").prepend(notice);
+    watchOutcome(draft.draft_id, notice);
   } catch (err) {
     showDraftMessage(err.message);
     if (err.status === 409) setTimeout(() => { state.shownDraftId = undefined; refresh(); }, 1200);
   }
+}
+
+// The agent reports what it did with a decision on draft.outcome; show that,
+// not what the officer asked for.
+async function watchOutcome(draftId, notice) {
+  const deadline = Date.now() + OUTCOME_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, OUTCOME_POLL_MS));
+    try {
+      const status = await api(`/api/drafts/${encodeURIComponent(draftId)}`);
+      if (status.outcome) {
+        const o = status.outcome;
+        notice.textContent = (OUTCOME_TEXT[o.outcome] || (() => `Outcome: ${o.outcome}`))(o);
+        notice.className = o.outcome === "sent" || o.outcome === "rejected" ? "notice" : "notice notice-warn";
+        return;
+      }
+    } catch (err) {
+      console.error("outcome poll failed", err);
+    }
+  }
+  notice.textContent = "Decision recorded. Waiting for the agent: is it running?";
+  notice.className = "notice notice-warn";
 }
 
 async function sendControl(eng, command) {

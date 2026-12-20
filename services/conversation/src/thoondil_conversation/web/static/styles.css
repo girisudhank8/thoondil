@@ -132,3 +132,26 @@ textarea { resize: vertical; }
 @media (max-width: 1100px) {
   .layout { grid-template-columns: 1fr; }
 }
+
+/* Day 2: delivery chips, decision outcome, case notes */
+.chip { font-size: 0.68rem; font-weight: 600; padding: 0.05rem 0.45rem; border-radius: 999px; margin-left: 0.3rem; }
+.chip-wait { background: var(--suspect); color: var(--muted); }
+.chip-ok { background: var(--green-soft); color: var(--green); }
+.chip-bad { background: var(--red-soft); color: var(--red); }
+.notice-warn { background: var(--amber-soft); color: var(--amber); }
+.case-notes { margin-top: 1.4rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+.case-notes h3 { font-size: 0.8rem; margin: 0.8rem 0 0.35rem; color: var(--ink); }
+.case-notes h3:first-child { margin-top: 0; }
+.notes-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.35rem; }
+.notes-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; font-size: 0.82rem; }
+.note-slot { color: var(--muted); min-width: 7.5rem; }
+.note-value { font-weight: 600; overflow-wrap: anywhere; }
+.notes-missing { font-size: 0.82rem; color: var(--muted); margin: 0; }
+.badge-observed { background: var(--green-soft); color: var(--green); }
+.badge-claim { background: var(--amber-soft); color: var(--amber); }
+.badge-inference { background: #e0e7ff; color: #3730a3; }
+.badge-dev { background: var(--amber-soft); color: var(--amber); }
+.window { font-size: 0.82rem; margin: 0; }
+.window-open { color: var(--green); }
+.window-closed { color: var(--red); font-weight: 600; }
+.window-unknown { color: var(--muted); }

@@ -22,8 +22,10 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 from thoondil_contracts import (
     CaseControl,
     ControlCommand,
+    DeliveryReceipt,
     DraftAction,
     DraftDecision,
+    DraftOutcome,
     DraftPending,
     EngagementState,
     InvalidTransition,
@@ -34,6 +36,7 @@ from thoondil_contracts import (
     apply_command,
     check_outbound_text,
     encode,
+    free_text_allowed,
     new_id,
     sha256_hex,
     topics,
@@ -43,6 +46,7 @@ from thoondil_conversation.engagements import (
     EngagementRow,
     InMemoryEngagementRepo,
 )
+from thoondil_conversation.stores import RedisCapabilityStore, RedisLedgerStore
 from thoondil_conversation.web.streams import (
     ConversationSummary,
     TranscriptItem,
@@ -99,6 +103,8 @@ def create_app(
     clock: Callable[[], datetime] = utcnow,
 ) -> FastAPI:
     app = FastAPI(title="Thoondil conversation console", docs_url="/api/docs", redoc_url=None)
+    ledger = RedisLedgerStore(r)
+    capabilities = RedisCapabilityStore(r)
 
     def drafts_and_status():
         drafts = read_topic(r, topics.DRAFT_PENDING, DraftPending)
@@ -140,7 +146,22 @@ def create_app(
     def get_transcript(conversation_id: str) -> list[TranscriptItem]:
         inbound = read_topic(r, topics.MSG_INBOUND, NormalizedMessage)
         outbound = read_topic(r, topics.MSG_OUTBOUND_REQUEST, OutboundRequest)
-        return transcript(conversation_id, inbound, outbound)
+        receipts = read_topic(r, topics.MSG_DELIVERY, DeliveryReceipt)
+        return transcript(conversation_id, inbound, outbound, receipts)
+
+    @app.get("/api/conversations/{conversation_id}/context")
+    def get_context(conversation_id: str) -> dict[str, Any]:
+        cap = capabilities.get(conversation_id)
+        if cap is None:
+            window = "unknown"
+        else:
+            window = "open" if free_text_allowed(cap, clock()) else "closed"
+        return {
+            "ledger": [e.model_dump(mode="json") for e in ledger.entries(conversation_id)],
+            "missing": ledger.missing(conversation_id),
+            "capability": None if cap is None else cap.model_dump(mode="json", by_alias=True),
+            "window": window,
+        }
 
     @app.get("/api/drafts/pending")
     def list_pending_drafts() -> list[dict[str, Any]]:
@@ -150,6 +171,21 @@ def create_app(
             for _, d in drafts
             if statuses[d.draft_id] == "pending"
         ]
+
+    @app.get("/api/drafts/{draft_id}")
+    def get_draft_status(draft_id: str) -> dict[str, Any]:
+        drafts, statuses, _ = drafts_and_status()
+        if draft_id not in statuses:
+            raise HTTPException(404, "unknown draft")
+        last = None
+        for _, o in read_topic(r, topics.DRAFT_OUTCOME, DraftOutcome):
+            if o.draft_id == draft_id:
+                last = o
+        return {
+            "draft_id": draft_id,
+            "status": statuses[draft_id],
+            "outcome": None if last is None else last.model_dump(mode="json", by_alias=True),
+        }
 
     @app.post("/api/drafts/{draft_id}/decision", status_code=202)
     def decide_draft(draft_id: str, body: DecisionIn) -> dict[str, str]:

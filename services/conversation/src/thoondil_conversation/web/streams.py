@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from thoondil_contracts import (
     ContractError,
+    DeliveryReceipt,
     DraftDecision,
     DraftPending,
     NormalizedMessage,
@@ -94,13 +95,17 @@ class TranscriptItem(BaseModel):
     at: datetime
     simulated: bool = False
     approved_by: str | None = None
+    delivery_status: str | None = None  # last msg.delivery receipt for this request
+    delivery_reason: str | None = None
 
 
 def transcript(
     conversation_id: str,
     inbound: list[tuple[str, NormalizedMessage]],
     outbound: list[tuple[str, OutboundRequest]],
+    receipts: list[tuple[str, DeliveryReceipt]] = (),
 ) -> list[TranscriptItem]:
+    last_receipt = {rec.request_id: rec for _, rec in receipts}  # stream order: last wins
     items: list[tuple[datetime, tuple[int, int], TranscriptItem]] = []
     for entry_id, msg in inbound:
         if msg.conversation_id == conversation_id and msg.author_role == "suspect":
@@ -110,9 +115,12 @@ def transcript(
             )))
     for entry_id, req in outbound:
         if req.conversation_id == conversation_id:
+            rec = last_receipt.get(req.request_id)
             items.append((req.not_before, entry_key(entry_id), TranscriptItem(
                 kind="ai", message_id=req.request_id, text=req.text,
                 at=req.not_before, approved_by=req.approved_by,
+                delivery_status=rec.status if rec else None,
+                delivery_reason=rec.reason if rec else None,
             )))
     items.sort(key=lambda triple: (triple[0], triple[1]))
     return [item for _, _, item in items]
