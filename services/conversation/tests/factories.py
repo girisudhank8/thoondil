@@ -1,0 +1,64 @@
+"""Builders for contract objects used across the conversation tests."""
+
+from datetime import datetime, timedelta, timezone
+
+from thoondil_contracts import (
+    DraftDecision,
+    DraftPending,
+    NormalizedMessage,
+    OutboundRequest,
+    Sender,
+    check_outbound_text,
+    encode,
+    sha256_hex,
+)
+
+T0 = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
+
+
+def make_msg(message_id="msg_1", text="Hi sis, job iruku", conversation_id="conv_1",
+             engagement_id="eng_1", case_ref="TNCCPS/2026/0001", **kw) -> NormalizedMessage:
+    base = dict(
+        message_id=message_id, case_ref=case_ref, engagement_id=engagement_id,
+        conversation_id=conversation_id, platform="simulator", account_id="acct_sim",
+        direction="inbound", author_role="suspect",
+        sender=Sender(platform_user_id=conversation_id), received_at=T0, text=text,
+        simulated=True,
+    )
+    base.update(kw)
+    return NormalizedMessage(**base)
+
+
+def make_draft(draft_id="drf_1", conversation_id="conv_1", text="Enna velai sis?",
+               engagement_id="eng_1", **kw) -> DraftPending:
+    check = check_outbound_text(text)
+    base = dict(
+        draft_id=draft_id, case_ref="TNCCPS/2026/0001", engagement_id=engagement_id,
+        conversation_id=conversation_id, in_reply_to_message_id="msg_1", text=text,
+        text_sha256=sha256_hex(text), policy_verdict=check.verdict,
+        policy_reasons=list(check.reasons), model="stub", created_at=T0,
+    )
+    base.update(kw)
+    return DraftPending(**base)
+
+
+def make_decision(draft_id="drf_1", conversation_id="conv_1", action="approve",
+                  officer_id="OFC-1", **kw) -> DraftDecision:
+    base = dict(draft_id=draft_id, conversation_id=conversation_id, action=action,
+                officer_id=officer_id, decided_at=T0)
+    base.update(kw)
+    return DraftDecision(**base)
+
+
+def make_outbound(request_id="req_1", conversation_id="conv_1", text="Enna velai sis?",
+                  approved_by="OFC-1", minutes=1) -> OutboundRequest:
+    return OutboundRequest(
+        request_id=request_id, case_ref="TNCCPS/2026/0001", engagement_id="eng_1",
+        conversation_id=conversation_id, text=text, not_before=T0 + timedelta(minutes=minutes),
+        origin="ai_approved", decision_trace_id="drf_1", approved_by=approved_by,
+        policy_verdict="send",
+    )
+
+
+def xadd(r, topic, model) -> str:
+    return r.xadd(topic, encode(model))

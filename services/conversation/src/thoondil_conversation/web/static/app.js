@@ -1,0 +1,380 @@
+// Thoondil officer console.
+// Suspect text is hostile input: every piece of dynamic text goes through
+// createElement / append / textContent, never through HTML parsing.
+"use strict";
+
+const POLL_MS = 2000;
+const COMMAND_LABELS = {
+  pause: "Pause",
+  resume: "Resume AI",
+  takeover: "Take over",
+  terminate: "Terminate",
+};
+
+const state = {
+  meta: null,
+  engagements: [],
+  conversations: [],
+  pending: [],
+  transcript: [],
+  selected: null,
+  shownDraftId: null,
+  busy: false,
+  signatures: {},
+};
+
+// Rebuild a region only when its data changed, so buttons are not replaced
+// under the officer's cursor on every poll.
+function changed(region, data) {
+  const sig = JSON.stringify(data);
+  if (state.signatures[region] === sig) return false;
+  state.signatures[region] = sig;
+  return true;
+}
+
+const $ = (id) => document.getElementById(id);
+
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value === null || value === undefined || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value === true) node.setAttribute(key, "");
+    else node.setAttribute(key, String(value));
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(child instanceof Node ? child : String(child));
+  }
+  return node;
+}
+
+function officerId() {
+  return $("officer-id").value.trim();
+}
+
+async function api(path, options = {}) {
+  const init = { headers: { "Content-Type": "application/json" }, ...options };
+  if (init.body && typeof init.body !== "string") init.body = JSON.stringify(init.body);
+  const resp = await fetch(path, init);
+  const text = await resp.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!resp.ok) {
+    const error = new Error(describeError(resp.status, data));
+    error.status = resp.status;
+    throw error;
+  }
+  return data;
+}
+
+function describeError(status, data) {
+  const detail = data && data.detail;
+  if (status === 409) return `Conflict: ${typeof detail === "string" ? detail : "state changed"}. Refreshing.`;
+  if (detail && detail.reasons) return `Blocked by content rules: ${detail.reasons.join(", ")}`;
+  if (Array.isArray(detail)) return detail.map((d) => (typeof d === "string" ? d : d.msg)).join("; ");
+  if (typeof detail === "string") return detail;
+  return `Request failed (${status})`;
+}
+
+function fmtTime(iso) {
+  const date = new Date(iso);
+  return date.toLocaleString([], { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short" });
+}
+
+// ---------- rendering ----------
+
+function renderMeta() {
+  const banner = $("mode-banner");
+  if (state.meta && state.meta.mode === "dev") {
+    banner.hidden = false;
+    banner.textContent = "DEV · in-memory data · stub drafts (no LLM)";
+  } else if (state.meta && state.meta.drafter === "stub") {
+    banner.hidden = false;
+    banner.textContent = "STUB drafter (no LLM)";
+  } else {
+    banner.hidden = true;
+  }
+}
+
+function renderEngagements() {
+  const list = $("engagements");
+  const hasOfficer = Boolean(officerId());
+  if (!changed("engagements", [state.engagements, hasOfficer])) return;
+  list.replaceChildren(
+    ...state.engagements.map((eng) =>
+      el("li", { class: "eng" },
+        el("div", { class: "eng-top" },
+          el("span", { class: "eng-id" }, eng.id),
+          el("span", { class: `pill state-${eng.state}` }, eng.state.replace("_", " "))),
+        el("div", { class: "eng-case" }, eng.case_ref, eng.target ? ` · ${eng.target}` : ""),
+        el("div", { class: "eng-actions" },
+          eng.allowed_commands.map((cmd) =>
+            el("button", {
+              type: "button",
+              class: cmd === "terminate" ? "btn btn-small btn-danger" : "btn btn-small btn-ghost",
+              disabled: !hasOfficer,
+              title: hasOfficer ? null : "Enter your officer ID first",
+              onclick: () => sendControl(eng, cmd),
+            }, COMMAND_LABELS[cmd] || cmd))))
+    )
+  );
+
+  const select = $("sim-engagement");
+  const previous = select.value;
+  select.replaceChildren(
+    ...state.engagements.map((eng) => el("option", { value: eng.id }, `${eng.id} (${eng.state})`))
+  );
+  if (state.engagements.some((e) => e.id === previous)) select.value = previous;
+}
+
+function renderConversations() {
+  const list = $("conversations");
+  if (!changed("conversations", [state.conversations, state.selected])) return;
+  $("conversations-empty").hidden = state.conversations.length > 0;
+  list.replaceChildren(
+    ...state.conversations.map((conv) =>
+      el("li", {},
+        el("button", {
+          type: "button",
+          class: conv.conversation_id === state.selected ? "conv selected" : "conv",
+          onclick: () => selectConversation(conv.conversation_id),
+        },
+          el("div", { class: "conv-top" },
+            conv.pending_draft_id ? el("span", { class: "dot", title: "Draft awaiting approval" }) : null,
+            conv.conversation_id),
+          el("div", { class: "conv-last" }, conv.last_text)))
+    )
+  );
+}
+
+function renderTranscript() {
+  const list = $("transcript");
+  if (!changed("transcript", [state.transcript, state.selected, state.conversations])) return;
+  const conv = state.conversations.find((c) => c.conversation_id === state.selected);
+  $("transcript-title").textContent = state.selected ? `Transcript · ${state.selected}` : "Transcript";
+  $("transcript-sub").textContent = conv ? `${conv.case_ref || "unassigned"} · ${conv.engagement_id || "no engagement"}` : "";
+  $("transcript-empty").hidden = Boolean(state.selected && state.transcript.length);
+  $("transcript-empty").textContent = state.selected ? "No messages yet." : "Select a conversation.";
+
+  const wasAtBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  list.replaceChildren(
+    ...state.transcript.map((item) =>
+      el("li", { class: `bubble-row ${item.kind}` },
+        el("div", { class: "bubble" }, item.text),
+        el("div", { class: "bubble-meta" },
+          item.kind === "suspect" ? "Suspect" : "AI (approved)",
+          "·",
+          fmtTime(item.at),
+          item.simulated ? el("span", { class: "badge badge-sim" }, "SIMULATED") : null,
+          item.approved_by ? `· approved by ${item.approved_by}` : null)))
+  );
+  if (wasAtBottom) list.scrollTop = list.scrollHeight;
+}
+
+function currentDraft() {
+  return state.pending.find((d) => d.conversation_id === state.selected) || null;
+}
+
+function renderDraftPanel(force = false) {
+  const panel = $("draft-panel");
+  const draft = currentDraft();
+  const draftId = draft ? draft.draft_id : null;
+
+  if (!force && draftId === state.shownDraftId) {
+    updateDraftButtons();
+    return;
+  }
+  state.shownDraftId = draftId;
+
+  if (!state.selected) {
+    panel.replaceChildren(el("p", { class: "empty" }, "Select a conversation to review its draft."));
+    return;
+  }
+  if (!draft) {
+    const conv = state.conversations.find((c) => c.conversation_id === state.selected);
+    const eng = conv && state.engagements.find((e) => e.id === conv.engagement_id);
+    const why = eng && eng.state !== "active"
+      ? `Engagement is ${eng.state.replace("_", " ")}: the AI does not draft replies.`
+      : "No draft awaiting approval. A new suspect message produces one.";
+    panel.replaceChildren(el("p", { class: "empty" }, why));
+    return;
+  }
+
+  const isStub = draft.model === "stub";
+  const blocked = draft.policy_verdict !== "send";
+  const textarea = el("textarea", { id: "draft-text", maxlength: 1000, oninput: updateDraftButtons });
+  textarea.value = draft.text;
+
+  panel.replaceChildren(
+    el("div", { class: "draft-card" },
+      el("div", { class: "draft-head" },
+        el("strong", {}, "Awaiting approval"),
+        el("span", { class: isStub ? "badge badge-stub" : "badge badge-model" }, isStub ? "STUB" : draft.model)),
+      el("div", { class: blocked ? "verdict verdict-block" : "verdict verdict-send" },
+        blocked
+          ? `Blocked by content rules: ${draft.policy_reasons.join(", ")}. Edit before approving.`
+          : "Passes content rules (text only, no links)."),
+      el("label", { class: "hint", for: "draft-text" }, "Reply text. Edit it to send your own wording."),
+      textarea,
+      el("div", { class: "draft-actions" },
+        el("button", { type: "button", id: "approve-btn", class: "btn", onclick: () => decide(draft, "approve") }, "Approve"),
+      ),
+      el("div", { class: "reject-row" },
+        el("input", { id: "reject-reason", type: "text", maxlength: 500, placeholder: "Reason (optional)" }),
+        el("button", { type: "button", id: "reject-btn", class: "btn btn-danger", onclick: () => decide(draft, "reject") }, "Reject")),
+      el("p", { id: "draft-message", class: "error", hidden: true }),
+      el("p", { class: "hint" }, `Replying to ${draft.in_reply_to_message_id} · drafted ${fmtTime(draft.created_at)}`))
+  );
+  updateDraftButtons();
+}
+
+function updateDraftButtons() {
+  const draft = currentDraft();
+  const approve = $("approve-btn");
+  const reject = $("reject-btn");
+  if (!draft || !approve) return;
+  const hasOfficer = Boolean(officerId());
+  const edited = $("draft-text").value !== draft.text;
+  approve.textContent = edited ? "Approve edited" : "Approve";
+  approve.disabled = !hasOfficer || (!edited && draft.policy_verdict !== "send");
+  reject.disabled = !hasOfficer;
+  approve.title = hasOfficer ? "" : "Enter your officer ID first";
+  reject.title = approve.title;
+}
+
+function showDraftMessage(text, kind = "error") {
+  const node = $("draft-message");
+  if (!node) return;
+  node.className = kind;
+  node.textContent = text;
+  node.hidden = false;
+}
+
+function renderAll() {
+  renderMeta();
+  renderEngagements();
+  renderConversations();
+  renderTranscript();
+  renderDraftPanel();
+  $("officer-id").classList.toggle("missing", !officerId());
+}
+
+// ---------- actions ----------
+
+async function refresh() {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    const [meta, engagements, conversations, pending] = await Promise.all([
+      state.meta ? Promise.resolve(state.meta) : api("/api/meta"),
+      api("/api/engagements"),
+      api("/api/conversations"),
+      api("/api/drafts/pending"),
+    ]);
+    Object.assign(state, { meta, engagements, conversations, pending });
+    if (!state.selected && conversations.length) state.selected = conversations[0].conversation_id;
+    state.transcript = state.selected
+      ? await api(`/api/conversations/${encodeURIComponent(state.selected)}/transcript`)
+      : [];
+    renderAll();
+  } catch (err) {
+    console.error("refresh failed", err);
+  } finally {
+    state.busy = false;
+  }
+}
+
+function selectConversation(conversationId) {
+  state.selected = conversationId;
+  $("sim-conversation").value = conversationId;
+  state.shownDraftId = undefined;
+  refresh();
+}
+
+async function decide(draft, action) {
+  const officer = officerId();
+  if (!officer) return;
+  const text = $("draft-text").value;
+  const body = { action, officer_id: officer };
+  if (action === "approve" && text !== draft.text) {
+    body.action = "edit";
+    body.edited_text = text;
+  }
+  if (action === "reject") body.reason = $("reject-reason").value.trim() || null;
+  try {
+    await api(`/api/drafts/${encodeURIComponent(draft.draft_id)}/decision`, { method: "POST", body });
+    state.pending = state.pending.filter((d) => d.draft_id !== draft.draft_id);
+    renderDraftPanel(true);
+    const panel = $("draft-panel");
+    panel.prepend(el("p", { class: "notice" },
+      body.action === "reject" ? "Draft rejected. Nothing will be sent." : "Approved. Sent to the dispatcher."));
+  } catch (err) {
+    showDraftMessage(err.message);
+    if (err.status === 409) setTimeout(() => { state.shownDraftId = undefined; refresh(); }, 1200);
+  }
+}
+
+async function sendControl(eng, command) {
+  const officer = officerId();
+  if (!officer) return;
+  if (command === "terminate" && !window.confirm(`Terminate ${eng.id}? This cannot be undone.`)) return;
+  try {
+    await api(`/api/engagements/${encodeURIComponent(eng.id)}/control`, {
+      method: "POST",
+      body: { command, officer_id: officer },
+    });
+    state.shownDraftId = undefined;
+    refresh();
+  } catch (err) {
+    window.alert(err.message);
+  }
+}
+
+async function simulate(event) {
+  event.preventDefault();
+  const error = $("sim-error");
+  error.hidden = true;
+  const conversationId = $("sim-conversation").value.trim();
+  const body = {
+    conversation_id: conversationId,
+    engagement_id: $("sim-engagement").value,
+    text: $("sim-text").value,
+  };
+  try {
+    await api("/api/simulate/inbound", { method: "POST", body });
+    $("sim-text").value = "";
+    state.selected = conversationId;
+    refresh();
+  } catch (err) {
+    error.textContent = err.message;
+    error.hidden = false;
+  }
+}
+
+function newConversationId() {
+  const rand = Math.random().toString(36).slice(2, 8);
+  $("sim-conversation").value = `conv_sim_${rand}`;
+  $("sim-text").focus();
+}
+
+// ---------- boot ----------
+
+function boot() {
+  const officerInput = $("officer-id");
+  officerInput.value = localStorage.getItem("thoondil.officer") || "";
+  officerInput.addEventListener("input", () => {
+    localStorage.setItem("thoondil.officer", officerId());
+    renderEngagements();
+    updateDraftButtons();
+    officerInput.classList.toggle("missing", !officerId());
+  });
+  $("simulator").addEventListener("submit", simulate);
+  $("sim-new").addEventListener("click", newConversationId);
+  refresh().then(() => {
+    if (state.selected && !$("sim-conversation").value) $("sim-conversation").value = state.selected;
+  });
+  setInterval(refresh, POLL_MS);
+}
+
+boot();
