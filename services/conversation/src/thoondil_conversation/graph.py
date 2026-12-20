@@ -38,6 +38,7 @@ from thoondil_conversation.drafter import Drafter
 from thoondil_conversation.engagements import EngagementRepo
 from thoondil_conversation.ports import Publisher
 from thoondil_conversation.prompts import Turn
+from thoondil_conversation.stores import LedgerStore
 
 Outcome = Literal[
     "ignored",
@@ -65,6 +66,7 @@ class AgentDeps:
     publisher: Publisher
     max_draft_chars: int = 1000
     clock: Callable[[], datetime] = field(default=utcnow)
+    ledger: LedgerStore | None = None
 
 
 def merge_turns(left: list[Turn] | None, right: list[Turn] | None) -> list[Turn]:
@@ -113,7 +115,8 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
         return {}
 
     def draft(state: ConversationState) -> dict[str, Any]:
-        text = deps.drafter.draft(state["turns"])
+        missing = deps.ledger.missing(state["conversation_id"]) if deps.ledger else None
+        text = deps.drafter.draft(state["turns"], missing)
         check = check_outbound_text(text, deps.max_draft_chars)
         pending = DraftPending(
             draft_id=new_id("drf"),

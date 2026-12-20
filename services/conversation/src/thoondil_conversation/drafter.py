@@ -10,7 +10,7 @@ from typing import Protocol
 import ollama
 
 from thoondil_conversation.config import Settings
-from thoondil_conversation.prompts import PERSONA_DEFAULT, Turn, build_messages
+from thoondil_conversation.prompts import PERSONA_DEFAULT, Turn, build_messages, objectives_hint
 
 
 class DrafterError(RuntimeError):
@@ -20,7 +20,7 @@ class DrafterError(RuntimeError):
 class Drafter(Protocol):
     model_name: str
 
-    def draft(self, turns: Sequence[Turn]) -> str: ...
+    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None) -> str: ...
     def check_ready(self) -> None: ...
 
 
@@ -30,17 +30,31 @@ STUB_REPLIES = (
     "How much do I have to pay first, and to whom?",
     "Ok wait, let me check with my family and tell you.",
 )
+STUB_OPENER = "Hello, who is this? How did you get my number?"
+STUB_SLOT_REPLIES = {
+    "payment_identifier": "How much do I have to pay first, and to whom?",
+    "alternate_contact": "Is there any other number I can call you on?",
+    "platform_or_website": "Which website or app is this? I want to check it once.",
+    "operator_names": "What is your good name, and which company is this?",
+    "claimed_location": "Where is your office? Chennai ah?",
+}
+STUB_DONE = "Ok wait, let me check with my family and tell you."
 
 
 class StubDrafter:
-    """Canned replies cycled by the number of suspect turns. Drafts are labelled
-    ``stub`` so the console never passes them off as model output."""
+    """Canned replies. Without a ledger they cycle by the number of suspect turns;
+    with one they ask for the first missing slot. Drafts are labelled ``stub`` so
+    the console never passes them off as model output."""
 
     model_name = "stub"
 
-    def draft(self, turns: Sequence[Turn]) -> str:
+    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None) -> str:
         n = sum(1 for t in turns if t["role"] == "suspect")
-        return STUB_REPLIES[(n - 1) % len(STUB_REPLIES)]
+        if missing is None:
+            return STUB_REPLIES[(n - 1) % len(STUB_REPLIES)]
+        if n <= 1:
+            return STUB_OPENER
+        return STUB_SLOT_REPLIES[missing[0]] if missing else STUB_DONE
 
     def check_ready(self) -> None:
         return None
@@ -63,11 +77,11 @@ class OllamaDrafter:
         self._persona = persona
         self._client = ollama.Client(host=base_url, timeout=timeout_s)
 
-    def draft(self, turns: Sequence[Turn]) -> str:
+    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None) -> str:
         try:
             resp = self._client.chat(
                 model=self.model_name,
-                messages=build_messages(turns, self._persona),
+                messages=build_messages(turns, self._persona, objectives_hint(missing or [])),
                 think=False,
                 options={"temperature": 0.7, "num_predict": 256},
             )

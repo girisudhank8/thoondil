@@ -62,3 +62,20 @@ def make_outbound(request_id="req_1", conversation_id="conv_1", text="Enna velai
 
 def xadd(r, topic, model) -> str:
     return r.xadd(topic, encode(model))
+
+
+def make_indicators(items, conversation_id="conv_1", message_id="msg_1", pass_="detectors"):
+    """``items``: (indicator_id, type, value) or (indicator_id, type, value, cls) tuples."""
+    from thoondil_contracts import Indicator, IndicatorsExtracted
+
+    inds = []
+    for item in items:
+        ind_id, typ, value, *rest = item
+        inds.append(Indicator(
+            indicator_id=ind_id, case_ref="TNCCPS/2026/0001", conversation_id=conversation_id,
+            source_message_id=message_id, source_sha256=sha256_hex("x"), type=typ, value=value,
+            value_norm=value.lower(), cls=rest[0] if rest else "observed", detector="test",
+            valid_format=True, confidence=0.9, pass_=pass_,
+        ))
+    return IndicatorsExtracted(message_id=message_id, case_ref="TNCCPS/2026/0001",
+                               conversation_id=conversation_id, pass_=pass_, indicators=inds)

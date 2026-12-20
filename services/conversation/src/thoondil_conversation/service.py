@@ -13,7 +13,7 @@ from typing import Any
 
 from langgraph.graph.state import CompiledStateGraph
 
-from thoondil_contracts import DraftDecision, DraftOutcome, decode, topics
+from thoondil_contracts import DraftDecision, DraftOutcome, IndicatorsExtracted, decode, topics
 from thoondil_conversation.graph import (
     handle_decision,
     handle_inbound,
@@ -21,6 +21,7 @@ from thoondil_conversation.graph import (
     utcnow,
 )
 from thoondil_conversation.ports import Publisher
+from thoondil_conversation.stores import LedgerStore
 
 
 class ConversationService:
@@ -28,7 +29,7 @@ class ConversationService:
         self,
         graph: CompiledStateGraph,
         publisher: Publisher,
-        ledger: Any = None,
+        ledger: LedgerStore | None = None,
         capabilities: Any = None,
         clock: Callable[[], datetime] = utcnow,
     ) -> None:
@@ -50,7 +51,12 @@ class ConversationService:
             return handle_inbound(self.graph, model)
         if stream == topics.DRAFT_DECISION:
             return self._decide(model)
+        if stream == topics.INDICATORS_EXTRACTED and self._ledger is not None:
+            return self._indicators(model)
         raise ValueError(f"no handler for stream {stream!r}")
+
+    def _indicators(self, ev: IndicatorsExtracted) -> str:
+        return f"ledger+{self._ledger.add(ev)}"
 
     def _decide(self, decision: DraftDecision) -> str:
         outcome = handle_decision(self.graph, decision)

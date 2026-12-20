@@ -17,10 +17,10 @@ class FlakyDrafter(StubDrafter):
     def __init__(self):
         self.down = False
 
-    def draft(self, turns):
+    def draft(self, turns, missing=None):
         if self.down:
             raise DrafterError("ollama down")
-        return super().draft(turns)
+        return super().draft(turns, missing)
 
 
 @pytest.fixture

@@ -17,9 +17,11 @@ class FakeDrafter:
         self.replies = list(replies or ["Enna velai sis?", "Evlo pay pannanum?", "Sari"])
         self.error = error
         self.calls = []
+        self.missing = []
 
-    def draft(self, turns):
+    def draft(self, turns, missing=None):
         self.calls.append([dict(t) for t in turns])
+        self.missing.append(None if missing is None else list(missing))
         if self.error:
             raise self.error
         return self.replies[(len(self.calls) - 1) % len(self.replies)]
@@ -235,3 +237,27 @@ def test_request_id_is_derived_from_draft_id(env):
     handle_decision(graph, decide(d))
     [req] = published(pub, topics.MSG_OUTBOUND_REQUEST)
     assert req.request_id == "req_" + d.draft_id.removeprefix("drf_")
+
+
+class StaticLedger:
+    def __init__(self, missing):
+        self._missing = missing
+
+    def missing(self, conversation_id):
+        return list(self._missing)
+
+
+def test_draft_receives_missing_slots_from_ledger():
+    repo = InMemoryEngagementRepo([EngagementRow("eng_1", "TNCCPS/2026/0001", S.ACTIVE)])
+    drafter = FakeDrafter()
+    deps = AgentDeps(drafter=drafter, engagements=repo, publisher=RecordingPublisher(),
+                     clock=lambda: T0, ledger=StaticLedger(["operator_names"]))
+    graph = build_graph(deps, InMemorySaver())
+    handle_inbound(graph, make_msg("msg_1", "hi"))
+    assert drafter.missing == [["operator_names"]]
+
+
+def test_draft_without_ledger_passes_none(env):
+    graph, _, drafter, _ = env
+    handle_inbound(graph, make_msg("msg_1", "hi"))
+    assert drafter.missing == [None]
