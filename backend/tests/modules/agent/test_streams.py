@@ -68,3 +68,12 @@ def test_classify_tolerates_reply_to_message_in_other_conversation():
     drafts = [("5-0", make_draft("drf_x", "conv_a", in_reply_to_message_id="msg_b1"))]
     inbound = [("1-0", make_msg("msg_b1", conversation_id="conv_b"))]
     assert classify_drafts(drafts, [], inbound) == {"drf_x": "pending"}
+
+
+def test_cancelled_draft_is_not_pending():
+    from app.modules.agent.views import classify_drafts
+    from factories import make_draft
+
+    drafts = [("1-0", make_draft("drf_1")), ("2-0", make_draft("drf_2", conversation_id="conv_2"))]
+    status = classify_drafts(drafts, [], [], cancelled={"drf_1"})
+    assert status == {"drf_1": "cancelled", "drf_2": "pending"}

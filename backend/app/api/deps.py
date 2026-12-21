@@ -14,7 +14,7 @@ from pydantic import StringConstraints
 from app.models.engagement import EngagementRepo
 from app.modules.agent.stores import RedisCapabilityStore, RedisLedgerStore, RedisPersonaStore
 from app.modules.agent.views import DraftStatus, classify_drafts, read_topic
-from app.schemas import DraftDecision, DraftPending, NormalizedMessage, topics
+from app.schemas import DraftDecision, DraftOutcome, DraftPending, NormalizedMessage, topics
 
 OfficerId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64)]
 
@@ -39,7 +39,9 @@ class Console:
         drafts = read_topic(self.r, topics.DRAFT_PENDING, DraftPending)
         decisions = [d for _, d in read_topic(self.r, topics.DRAFT_DECISION, DraftDecision)]
         inbound = read_topic(self.r, topics.MSG_INBOUND, NormalizedMessage)
-        return drafts, classify_drafts(drafts, decisions, inbound), inbound
+        cancelled = {o.draft_id for _, o in read_topic(self.r, topics.DRAFT_OUTCOME, DraftOutcome)
+                     if o.outcome == "cancelled"}
+        return drafts, classify_drafts(drafts, decisions, inbound, cancelled), inbound
 
 
 def get_console(request: Request) -> Console:

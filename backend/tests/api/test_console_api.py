@@ -194,3 +194,15 @@ def test_dev_app_has_demo_draft():
     [draft] = c.get("/api/drafts/pending").json()
     assert draft["model"] == "stub" and draft["conversation_id"] == "conv_demo_1"
     assert c.get("/api/meta").json()["mode"] == "dev"
+
+
+def test_cancelled_draft_leaves_the_pending_list(client, r):
+    from app.schemas import DraftOutcome
+    from factories import make_draft, xadd
+
+    xadd(r, topics.DRAFT_PENDING, make_draft("drf_1"))
+    assert [d["draft_id"] for d in client.get("/api/drafts/pending").json()] == ["drf_1"]
+    xadd(r, topics.DRAFT_OUTCOME, DraftOutcome(
+        draft_id="drf_1", conversation_id="conv_1", outcome="cancelled", officer_id="OFC-9", at=T0))
+    assert client.get("/api/drafts/pending").json() == []
+    assert client.get("/api/drafts/drf_1").json()["status"] == "cancelled"

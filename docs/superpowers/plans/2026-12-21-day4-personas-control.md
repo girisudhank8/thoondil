@@ -43,7 +43,9 @@ Tests (written first, watched failing):
 - Test: `backend/tests/modules/agent/test_control.py`, plus additions to `test_streams.py`.
 
 **Interfaces:**
-- Produces: `cancel_pending(graph, conversation_id) -> dict | None` (the pending draft it cancelled); `redraft(graph, manual, conversation_id) -> Outcome | None`.
+- Produces: `waiting_draft(graph, conversation_id) -> dict | None`, `cancel_pending(graph, conversation_id) -> Outcome | None`, `redraft(graph, manual, conversation_id) -> Outcome | None`.
+- Ruling (while executing): the lookup was split out of `cancel_pending` into `waiting_draft`, so the service can publish the `cancelled` outcome *before* it cancels. A crash in between then gives a duplicate outcome on redelivery, never a lost one.
+- Ruling: the test file is named `test_case_control.py`, because `tests/schemas/test_control.py` already exists and pytest needs unique module names.
 
 Tests (written first, watched failing):
 - On pause, take-over or terminate, a pending draft is cancelled and one `DraftOutcome(outcome="cancelled", officer_id=issued_by)` is published; approving it afterwards gives `stale_decision` and sends nothing.

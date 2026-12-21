@@ -45,7 +45,8 @@ Open <http://127.0.0.1:8765>. Then:
 2. Send a simulated suspect message, for example `Pay 500 to quickdeals@okaxis, WhatsApp wa.me/919876543210`.
 3. Approve, edit or reject the STUB draft. The panel then says what the agent actually did (sent, or why not).
 4. Check **Case notes**: what the suspect has revealed so far, what is still unknown, and the platform's send window. In dev mode a stand-in extractor fills it (marked DEV); Module 3 replaces it.
-5. Click **Take over** on `eng_demo`. The draft panel becomes an officer reply box: what you type is sent as an officer message. Click **Resume AI** and the AI continues, knowing what you said.
+5. Click **Take over** on `eng_demo`. The pending draft is cancelled, and the draft panel becomes an officer reply box: what you type is sent as an officer message. Click **Resume AI**: if the suspect spoke last, the AI drafts a fresh reply straight away, knowing what you said.
+6. Pick a **Persona** on the engagement (college student, homemaker, retired employee, ...). New conversations are drafted as that persona; a conversation already under way keeps its own.
 
 Reply-quality check with the stub (the Tamil-script scenarios fail `script_match`, because the stub only answers in English):
 
@@ -113,4 +114,6 @@ Open <http://localhost:5173>. It has three pages (Dashboard, Conversations, Susp
 - It steers each reply toward the first objective still unknown: payment details, then other contact, website or app, names and company, location.
 - Every outbound request carries the approving officer (`approved_by`). While an engagement is taken over, only officer-typed replies go out (`origin: human_manual`), under the same content rule.
 - Outbound text is text only: no links and no files. This is checked when the draft is made and again on the officer's edit.
+- Pause, take-over and terminate cancel any draft still waiting for approval, so an old draft cannot be approved later.
+- Every persona shares the same safety rules: a persona changes who is talking, never what the agent may do.
 - Simulated messages, stub drafts and dev mode are labelled in the console.

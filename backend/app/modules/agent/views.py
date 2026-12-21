@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from collections.abc import Collection
 from typing import Literal, TypeVar
 
 import redis
@@ -29,7 +30,7 @@ from app.schemas import (
 log = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=WireModel)
-DraftStatus = Literal["pending", "decided", "superseded"]
+DraftStatus = Literal["pending", "decided", "superseded", "cancelled"]
 
 
 def entry_key(entry_id: str) -> tuple[int, int]:
@@ -51,11 +52,13 @@ def classify_drafts(
     drafts: list[tuple[str, DraftPending]],
     decisions: list[DraftDecision],
     inbound: list[tuple[str, NormalizedMessage]],
+    cancelled: Collection[str] = (),
 ) -> dict[str, DraftStatus]:
     """A draft is decided once any decision names it. Otherwise it is superseded
     when a later draft exists for its conversation (draft stream order) or a
     suspect message arrived after the one it replies to (inbound stream order),
-    which is when the agent discards it too."""
+    which is when the agent discards it too. A draft that case.control cancelled
+    (a ``cancelled`` outcome) is ``cancelled``."""
     decided = {d.draft_id for d in decisions}
 
     latest_draft: dict[str, tuple[int, int]] = {}
@@ -81,6 +84,8 @@ def classify_drafts(
         )
         if draft.draft_id in decided:
             status[draft.draft_id] = "decided"
+        elif draft.draft_id in cancelled:
+            status[draft.draft_id] = "cancelled"
         elif latest_draft[draft.conversation_id] > entry_key(entry_id) or newer_inbound:
             status[draft.draft_id] = "superseded"
         else:

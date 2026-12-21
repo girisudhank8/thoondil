@@ -28,6 +28,7 @@ const OUTCOME_TEXT = {
   window_closed: () => "Not sent: the platform's reply window is closed.",
   rate_limited: () => "Not sent: the platform's message budget is used up.",
   stale_decision: () => "Not sent: a newer message replaced this draft.",
+  cancelled: () => "Not sent: the engagement was paused, taken over or ended before a decision.",
 };
 const DELIVERY_TEXT = {
   queued: "queued",

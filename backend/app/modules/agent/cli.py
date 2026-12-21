@@ -30,6 +30,7 @@ from app.modules.agent.runner import Runner
 from app.modules.agent.service import ConversationService
 from app.modules.agent.stores import (
     RedisCapabilityStore,
+    RedisConversationIndex,
     RedisLedgerStore,
     RedisManualTurnStore,
     RedisPersonaStore,
@@ -60,7 +61,8 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner, Runner]:
         personas=RedisPersonaStore(app.state.redis),
     )
     service = ConversationService(build_graph(deps, InMemorySaver()), publisher, ledger=ledger,
-                                  capabilities=capabilities, manual=manual)
+                                  capabilities=capabilities, manual=manual,
+                                  conversations=RedisConversationIndex(app.state.redis))
     app.state.agent_service = service
     runner = Runner(app.state.redis, service.handle, service.streams, settings)
     runner.ensure_groups()
@@ -120,7 +122,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     with PostgresSaver.from_conn_string(settings.database_url) as saver:
         saver.setup()
         service = ConversationService(build_graph(deps, saver), publisher, ledger=ledger,
-                                  capabilities=capabilities, manual=manual)
+                                  capabilities=capabilities, manual=manual,
+                                  conversations=RedisConversationIndex(r))
         runner = Runner(r, service.handle, service.streams, settings)
         runner.ensure_groups()
         try:

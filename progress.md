@@ -5,7 +5,7 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** one FastAPI backend (`backend/app/`) with shared schemas and Module 2 (the conversation agent and officer console), plus a Module 4 frontend skeleton (`frontend/`). See the README for the layout.
-**Last updated:** 21 Dec 2026, repo restructured on branch `restructure-layout` (local; not pushed or merged)
+**Last updated:** 21 Dec 2026, Day 4 (personas, case.control) on branch `day4-personas`, built on `restructure-layout` (both local; not pushed or merged)
 
 ## At a glance
 
@@ -21,12 +21,14 @@ The running record of what is built, what is left and what is waiting on the tea
 | Platform send window respected before sending | ✅ Done |
 | Console: decision outcome, case notes, delivery status | ✅ Done; checked in the browser |
 | Officer take-over replies (AI keeps the history) | ✅ Done; checked in the browser |
+| Victim personas (one per engagement, kept per conversation) | ✅ Done; checked in the browser; ⏳ prompts untested on Qwen3 |
+| Agent reacts to `case.control` (cancel on stop, fresh draft on resume) | ✅ Done; checked in the browser |
 | Reply-quality check (`eval`) | ✅ Runs with the stub here; ⏳ Qwen3 run on a teammate laptop |
 | Postgres integration tests (`pytest -m integration`) | ⏳ Written; not run yet (needs Docker) |
 | Real-model end-to-end smoke test | ⏳ To do on a teammate laptop |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-192 tests pass on the light laptop (`.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
+217 tests pass on the light laptop (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
 
 ## Completed
 
@@ -90,6 +92,22 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Frontend:** `frontend/` is a Vite + React skeleton for the Module 4 dashboard (Dashboard, Conversations and Suspect detail pages, with `/api` proxied to the backend). It has not been run here, because `npm install` has not been run.
 - All 192 tests pass after the move, and the console was checked in the browser.
 
+### Day 4 (21 Dec 2026): personas and case.control
+- **Personas:** five victim personas (ordinary person, college student, homemaker, retired employee, small shopkeeper).
+  - They all share the same style and safety rules (`backend/app/modules/agent/personas.py`).
+  - An officer picks one per engagement in the console, or with `PUT /api/engagements/{id}/persona`. The choice is stored in Redis (`persona:engagement`), not in Module 4's table.
+  - A conversation keeps the persona it started with. New conversations use the new choice.
+  - Drafts carry the persona (`DraftPending.persona`), and the console shows it as a badge.
+- **`case.control`:** the agent now reads it.
+  - On pause, take-over or terminate, every draft waiting in that engagement's conversations is cancelled, with a `cancelled` outcome naming the officer who issued the command. Approving it later gives `stale_decision`, so nothing is sent.
+  - On resume, each conversation where the suspect spoke last gets a fresh draft. That draft includes the officer's take-over replies. Where the officer spoke last, the agent waits for the suspect.
+  - A redelivered command does nothing twice.
+- 217 tests pass. Checked in the browser:
+  - persona picker, then a draft "as College student";
+  - take over, which cancels both pending drafts;
+  - officer reply, then a suspect reply;
+  - Resume AI, which produces fresh drafts in each conversation's own persona.
+
 ## Yet to do
 
 ### Teammate laptop (LLM- and Docker-capable): see the README "Teammate laptop" section
@@ -101,10 +119,11 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] From `backend/`, run `python -m app eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
 
 ### Module 2 next steps (no team day-plan found yet, so this order is a proposal)
-- [ ] Tune the persona prompt (currently a placeholder) on real Tanglish and Tamil scam scripts.
+- [ ] Tune the five persona prompts on real Tanglish and Tamil scam scripts (needs Qwen3: teammate laptop).
+- [ ] Let `eval` run per persona (`--persona`), so each persona's replies are checked.
 - [ ] Use the eval report from Qwen3 to tune the persona prompt.
 - [ ] Wait up to about 5 s for Module 3's indicators before drafting (deferred; today a reply uses the indicators already received).
-- [ ] Consume `case.control` from Module 4 (today the console writes the state directly).
+- [x] Consume `case.control` (Day 4). The console still moves the engagement state itself; Module 4 will once its API exists.
 - [ ] Read `msg.outbound.recorded` to replace the "approved" AI turn with the actually-sent one.
 - [ ] Docker image for the conversation service.
 
@@ -124,6 +143,8 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] **Indicator `type` names (Module 3):** the slot map assumes `upi_id, upi_link, bank_account, ifsc, crypto_wallet, qr_payload, phone, whatsapp_link, telegram_handle, telegram_link, email, url, domain, person_name, company, agency, officer_id, claimed_location`.
 - [ ] **Take-over sends (Module 1):** Module 1's guard must allow `origin: human_manual` requests while an engagement is `taken_over`. If it only allows sends when the engagement is `active`, every officer reply during a take-over is refused.
 - [ ] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_not_active`).
+- [ ] **Day 4 contract additions (additive):** `DraftPending.persona` (optional persona id) and the `DraftOutcome` kind `cancelled`.
+- [ ] **`case.control` order (Module 4):** update the engagements table *before* publishing the command. On resume, the agent drafts only if the engagement already reads `active`.
 - [ ] **`engagements` table:** Module 4 owns it and should replace the provisional `backend/app/models/engagements.sql`.
 - [ ] **Missing documents:** share the Module 2 design doc and the team day-plan if they exist.
 - [ ] **GitHub default branch:** set it to `main` (Settings → General → Default branch).
@@ -133,6 +154,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 | Date | What happened |
 |---|---|
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |
+| 21 Dec 2026 | Day 4 on `day4-personas`: personas per engagement and the agent reacting to `case.control`. 217 tests pass. Not pushed yet. |
 | 21 Dec 2026 | Repo restructured to the team layout (`backend/app/...`, `frontend/`) on `restructure-layout`. 192 tests pass. Not pushed yet. |
 | 20 Dec 2026 | Day 3 plan written and executed on `day3-takeover`: officer take-over replies, shared history, message budget. 192 tests pass. Pushed to GitHub as `day3-takeover` and `main`. |
 | 20 Dec 2026 | Day 2 plan written and executed on `day2-objectives`. Decision outcomes, objectives ledger, send window, case notes, delivery status and the `eval` command added. 178 tests pass. Pushed to GitHub as `day2-objectives` and `main`. |

@@ -153,3 +153,22 @@ class RedisPersonaStore:
         if persona_id not in PERSONAS:
             raise ValueError(f"unknown persona {persona_id!r}")
         self._r.hset(PERSONA_KEY, engagement_id, persona_id)
+
+
+class ConversationIndex(Protocol):
+    def add(self, engagement_id: str, conversation_id: str) -> None: ...
+    def conversations(self, engagement_id: str) -> list[str]: ...
+
+
+class RedisConversationIndex:
+    """Conversations seen per engagement (set ``engagement:{id}:conversations``), so a
+    ``case.control`` command reaches every conversation of its engagement."""
+
+    def __init__(self, r: redis.Redis) -> None:
+        self._r = r
+
+    def add(self, engagement_id: str, conversation_id: str) -> None:
+        self._r.sadd(f"engagement:{engagement_id}:conversations", conversation_id)
+
+    def conversations(self, engagement_id: str) -> list[str]:
+        return sorted(self._r.smembers(f"engagement:{engagement_id}:conversations"))

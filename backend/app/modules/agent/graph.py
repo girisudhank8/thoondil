@@ -1,6 +1,7 @@
 """Conversation agent: one LangGraph thread per conversation.
 
     START -> ingest -> gate -> draft -> review (interrupt: officer decides) -> dispatch -> END
+                                         \\-> END when case.control cancels the draft
                           \\-> END when the engagement is not active
 
 Nothing reaches ``msg.outbound.request`` without an officer's DraftDecision
@@ -54,6 +55,7 @@ Outcome = Literal[
     "window_closed",
     "rate_limited",
     "stale_decision",
+    "cancelled",
 ]
 
 
@@ -94,6 +96,10 @@ class ConversationState(TypedDict, total=False):
     pending_draft: dict[str, Any] | None
     decision: dict[str, Any] | None
     outcome: str
+
+
+CANCEL = {"cancel": True}
+"""Resume value that closes a waiting draft without a decision (case.control)."""
 
 
 def request_id_for(draft_id: str) -> str:
@@ -150,6 +156,8 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
 
     def review(state: ConversationState) -> dict[str, Any]:
         value = interrupt(state["pending_draft"])
+        if value == CANCEL:
+            return {"outcome": "cancelled", "pending_draft": None, "decision": None}
         decision = DraftDecision.model_validate(value)
         return {"decision": decision.model_dump(mode="json", by_alias=True)}
 
@@ -199,7 +207,11 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
         ["draft", END],
     )
     builder.add_edge("draft", "review")
-    builder.add_edge("review", "dispatch")
+    builder.add_conditional_edges(
+        "review",
+        lambda s: END if s.get("outcome") == "cancelled" else "dispatch",
+        ["dispatch", END],
+    )
     builder.add_edge("dispatch", END)
     return builder.compile(checkpointer=checkpointer)
 
@@ -261,3 +273,41 @@ def handle_decision(graph: CompiledStateGraph, decision: DraftDecision) -> Outco
         Command(resume=decision.model_dump(mode="json", by_alias=True)), config
     )
     return _outcome(result)
+
+
+def waiting_draft(graph: CompiledStateGraph, conversation_id: str) -> dict[str, Any] | None:
+    """The draft this conversation's thread is waiting on an officer for, if any."""
+    snapshot = graph.get_state(thread_config(conversation_id))
+    if snapshot.next != ("review",):
+        return None
+    return snapshot.values.get("pending_draft")
+
+
+def cancel_pending(graph: CompiledStateGraph, conversation_id: str) -> Outcome | None:
+    """Close the waiting draft without sending (pause, take-over, terminate)."""
+    if waiting_draft(graph, conversation_id) is None:
+        return None
+    return _outcome(graph.invoke(Command(resume=CANCEL), thread_config(conversation_id)))
+
+
+def redraft(
+    graph: CompiledStateGraph, manual: ManualTurnStore | None, conversation_id: str
+) -> Outcome | None:
+    """On resume: draft a fresh reply when the suspect spoke last, with the officer's
+    take-over replies in the history. ``None`` when there is nothing to do."""
+    config = thread_config(conversation_id)
+    snapshot = graph.get_state(config)
+    if not snapshot.values or snapshot.next == ("review",):
+        return None  # unknown thread, or a draft is already waiting
+    if snapshot.next:
+        return _outcome(graph.invoke(None, config))  # a run that failed part-way
+    officer = manual.turns(conversation_id) if manual else []
+    turns = merge_turns(snapshot.values.get("turns"), officer)
+    if not turns or turns[-1]["role"] != "suspect":
+        return None  # the AI or the officer answered last: wait for the suspect
+    graph.update_state(
+        config,
+        {"turns": officer, "pending_draft": None, "decision": None, "outcome": "resumed"},
+        as_node="ingest",
+    )
+    return _outcome(graph.invoke(None, config))

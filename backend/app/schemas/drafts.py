@@ -21,6 +21,7 @@ DraftOutcomeKind = Literal[
     "window_closed",
     "rate_limited",
     "stale_decision",
+    "cancelled",  # case.control stopped the AI before an officer decided
 ]
 
 
