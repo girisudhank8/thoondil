@@ -4,15 +4,15 @@ The running record of what is built, what is left and what is waiting on the tea
 
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
-**This repo:** the shared `contracts/` package and Module 2 (the conversation agent and officer console)
-**Last updated:** 20 Dec 2026, Day 3 on `main` and `day3-takeover`
+**This repo:** one FastAPI backend (`backend/app/`) with shared schemas and Module 2 (the conversation agent and officer console), plus a Module 4 frontend skeleton (`frontend/`). See the README for the layout.
+**Last updated:** 21 Dec 2026, repo restructured on branch `restructure-layout` (local; not pushed or merged)
 
 ## At a glance
 
 | Area | Status |
 |---|---|
 | Docker Compose infra (Postgres, Redis, Ollama in the `llm` profile) | ✅ Written; ⏳ not run yet (needs a Docker-capable laptop) |
-| `contracts/` shared package | ✅ Done; Day 2 added outcome, capability, delivery and ledger-slot contracts |
+| Shared schemas (`backend/app/schemas/`, formerly `contracts/`) | ✅ Done; Day 2 added outcome, capability, delivery and ledger-slot contracts |
 | Officer console (front end and API) | ✅ Done; checked in the browser |
 | Drafters (stub, Ollama with Qwen3 8B) | ✅ Stub runs here; ⏳ Qwen3 untested (teammate laptop) |
 | LangGraph conversation agent with officer approval | ✅ Done |
@@ -33,15 +33,15 @@ The running record of what is built, what is left and what is waiting on the tea
 ### Day 1 (20 Dec 2026): foundation
 Plan: [docs/superpowers/plans/2026-12-20-day1-foundation-conversation-agent.md](docs/superpowers/plans/2026-12-20-day1-foundation-conversation-agent.md)
 
-- **Infrastructure:** `docker-compose.yml` with Postgres 16, Redis 7 (stream entries survive a restart) and Ollama with a one-shot `qwen3:8b` pull under the `llm` profile. All ports are bound to `127.0.0.1`. A provisional `engagements` table is in `infra/postgres/init.sql`.
-- **`contracts/` (`thoondil_contracts`):**
+- **Infrastructure:** `docker-compose.yml` with Postgres 16, Redis 7 (stream entries survive a restart) and Ollama with a one-shot `qwen3:8b` pull under the `llm` profile. All ports are bound to `127.0.0.1`. A provisional `engagements` table is in `backend/app/models/engagements.sql`.
+- **Shared schemas** (now `backend/app/schemas/`, imported as `app.schemas`):
   - NormalizedMessage v1 (Module 1's schema), OutboundRequest, DraftPending and DraftDecision.
   - Indicator and IndicatorsExtracted (from Module 3), CorrelationHit (from Module 3), and CaseControl.
   - The engagement state list and its allowed transitions; the AI may send only while `active`.
   - SHA-256 helpers, including Module 1's hash-chain link, and prefixed ULID ids.
   - The shared outbound rule (text only, no links) and the Redis stream envelope (`payload` field).
   - The topic names, including the new `draft.pending` and `draft.decision`.
-- **Officer console** (`python -m thoondil_conversation dev` → <http://127.0.0.1:8765>):
+- **Officer console** (from `backend/`: `python -m app dev` → <http://127.0.0.1:8765>):
   - engagements with pause, resume, take over and terminate;
   - the conversation list and transcript;
   - a "send as suspect" simulator;
@@ -80,14 +80,25 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Shared history:** the agent records officer replies, and when the AI resumes, its next draft sees them in order. It never mistakes its own replies for the officer's.
 - **Message budget:** a known `rate_budget_left` of 0 holds the reply (outcome `rate_limited`, shown in the console).
 
+### Repo layout (21 Dec 2026)
+- **One backend app** (`backend/app/`), laid out as the team agreed:
+  - `main.py`, `config.py` and `db.py`;
+  - `models/`, `schemas/` (the former `contracts/`) and `api/` (thin routers);
+  - `modules/connectors|agent|profiling|browser_agent`.
+  - Module 2 lives in `modules/agent/`, including the officer console. The DEV stand-in extractor sits in `modules/profiling/`.
+- **Tests:** `backend/tests/` mirrors `app/`. One `requirements.txt` replaces the two `pyproject.toml` files. Commands run from `backend/` as `python -m app ...`.
+- **Frontend:** `frontend/` is a Vite + React skeleton for the Module 4 dashboard (Dashboard, Conversations and Suspect detail pages, with `/api` proxied to the backend). It has not been run here, because `npm install` has not been run.
+- All 192 tests pass after the move, and the console was checked in the browser.
+
 ## Yet to do
 
 ### Teammate laptop (LLM- and Docker-capable): see the README "Teammate laptop" section
+- [ ] `cd frontend; npm install; npm run dev` and check the three skeleton pages load data from the backend.
 - [ ] `docker compose --profile llm up -d` and confirm `qwen3:8b` pulled.
 - [ ] Run `pytest -m integration` (Postgres engagement repository; the checkpointer keeps a pending draft across a restart).
 - [ ] End-to-end with Qwen3: simulate a Tanglish message. Check the draft is short, in the same language, has no links, and arrives in about 60 s or less. Then approve and check the `msg.outbound.request` entry.
 - [ ] Measure the draft time on CPU and GPU; decide `qwen3:8b` vs `qwen3:4b`.
-- [ ] Run `python -m thoondil_conversation eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
+- [ ] From `backend/`, run `python -m app eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
 
 ### Module 2 next steps (no team day-plan found yet, so this order is a proposal)
 - [ ] Tune the persona prompt (currently a placeholder) on real Tanglish and Tamil scam scripts.
@@ -113,7 +124,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] **Indicator `type` names (Module 3):** the slot map assumes `upi_id, upi_link, bank_account, ifsc, crypto_wallet, qr_payload, phone, whatsapp_link, telegram_handle, telegram_link, email, url, domain, person_name, company, agency, officer_id, claimed_location`.
 - [ ] **Take-over sends (Module 1):** Module 1's guard must allow `origin: human_manual` requests while an engagement is `taken_over`. If it only allows sends when the engagement is `active`, every officer reply during a take-over is refused.
 - [ ] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_not_active`).
-- [ ] **`engagements` table:** Module 4 owns it and should replace the provisional `infra/postgres/init.sql`.
+- [ ] **`engagements` table:** Module 4 owns it and should replace the provisional `backend/app/models/engagements.sql`.
 - [ ] **Missing documents:** share the Module 2 design doc and the team day-plan if they exist.
 - [ ] **GitHub default branch:** set it to `main` (Settings → General → Default branch).
 
@@ -122,5 +133,6 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 | Date | What happened |
 |---|---|
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |
+| 21 Dec 2026 | Repo restructured to the team layout (`backend/app/...`, `frontend/`) on `restructure-layout`. 192 tests pass. Not pushed yet. |
 | 20 Dec 2026 | Day 3 plan written and executed on `day3-takeover`: officer take-over replies, shared history, message budget. 192 tests pass. Pushed to GitHub as `day3-takeover` and `main`. |
 | 20 Dec 2026 | Day 2 plan written and executed on `day2-objectives`. Decision outcomes, objectives ledger, send window, case notes, delivery status and the `eval` command added. 178 tests pass. Pushed to GitHub as `day2-objectives` and `main`. |

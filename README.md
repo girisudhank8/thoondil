@@ -1,14 +1,32 @@
 # Thoondil
 
-An AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026). This repo holds the shared `contracts` package and **Module 2, the conversation agent**. The agent reads suspect messages from `msg.inbound` and drafts a reply. The reply reaches `msg.outbound.request` only after an officer approves it in the console.
+An AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026). The backend is one FastAPI app with a folder per module. **Module 2, the conversation agent,** is built today. It reads suspect messages from `msg.inbound` and drafts a reply. The reply reaches `msg.outbound.request` only after an officer approves it in the console.
 
 ```
-contracts/                 shared Pydantic models every module installs (thoondil_contracts)
-services/conversation/     Module 2: officer console, LangGraph agent, Redis runner
-infra/postgres/init.sql    provisional engagements table (Module 4 owns the real one)
-docker-compose.yml         postgres + redis; ollama under the "llm" profile
-docs/superpowers/plans/    implementation plans
+backend/
+  app/
+    main.py              FastAPI app: mounts the routers and the officer console
+    config.py            settings from .env (pydantic-settings)
+    db.py                Postgres connections
+    models/              tables: engagement.py (+ engagements.sql, provisional; Module 4 owns it)
+    schemas/             shared Pydantic message models every module uses (NormalizedMessage, ...)
+    api/                 HTTP routes only, thin: engagements, conversations, drafts, meta
+                         (suspects.py and dashboard.py are empty, for Modules 3 and 4)
+    modules/
+      connectors/        Module 1: platform adapters (not built here yet)
+      agent/             Module 2: LangGraph agent, prompts, drafters, runner, CLI, officer console
+      profiling/         Module 3: extraction and profiles (only a DEV stand-in extractor today)
+      browser_agent/     Module 4: e-commerce browser agent (not built here yet)
+  tests/                 mirrors app/: schemas/, api/, models/, modules/agent/, modules/profiling/
+  requirements.txt
+  .env.example
+frontend/                Module 4 dashboard skeleton (Vite + React); /api is proxied to the backend
+docs/                    implementation plans
+docker-compose.yml       postgres + redis; ollama under the "llm" profile
+progress.md              what is done, what is left, what waits on the team
 ```
+
+Run every backend command from `backend/`.
 
 ## Light laptop (no Docker, no LLM)
 
@@ -16,8 +34,9 @@ Everything here runs in one process over an in-memory Redis, with a stub drafter
 
 ```powershell
 py -3.11 -m venv .venv
-.venv\Scripts\python -m pip install -e contracts[dev] -e services/conversation[dev]
-.venv\Scripts\python -m thoondil_conversation dev
+.venv\Scripts\python -m pip install -r backend\requirements.txt
+cd backend
+..\.venv\Scripts\python -m app dev
 ```
 
 Open <http://127.0.0.1:8765>. Then:
@@ -31,32 +50,44 @@ Open <http://127.0.0.1:8765>. Then:
 Reply-quality check with the stub (the Tamil-script scenarios fail `script_match`, because the stub only answers in English):
 
 ```powershell
-.venv\Scripts\python -m thoondil_conversation eval --drafter stub
+..\.venv\Scripts\python -m app eval --drafter stub
 ```
 
 Tests (Docker-backed `integration` tests are skipped by default):
 
 ```powershell
-.venv\Scripts\python -m pytest
+..\.venv\Scripts\python -m pytest
 ```
+
+## Frontend (Module 4 dashboard skeleton)
+
+Needs Node.js. With the backend running on port 8765:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open <http://localhost:5173>. It has three pages (Dashboard, Conversations, Suspect detail) reading the backend's `/api`. Approving drafts stays in the officer console on port 8765.
 
 ## Teammate laptop (LLM-capable)
 
 1. Give Docker Desktop at least 8 GB of memory. Stop any natively running Ollama, because it also uses port 11434.
-2. Copy `.env.example` to `.env` and keep `DRAFTER=ollama`.
-3. Start the infrastructure and pull Qwen3 8B (the first pull is about 5 GB):
+2. Copy `backend\.env.example` to `backend\.env` and keep `DRAFTER=ollama`.
+3. Start the infrastructure and pull Qwen3 8B (the first pull is about 5 GB). Run this from the repo root; `--env-file` makes Compose read `backend\.env`:
 
    ```powershell
-   docker compose --profile llm up -d
+   docker compose --env-file backend\.env --profile llm up -d
    docker compose logs -f ollama-pull
    ```
 
-4. Seed an engagement, then start the agent and the console in two terminals:
+4. From `backend\`, seed an engagement, then start the agent and the console in two terminals:
 
    ```powershell
-   .venv\Scripts\python -m thoondil_conversation seed-engagement --id eng_demo --case-ref TNCCPS/2026/DEMO --state active
-   .venv\Scripts\python -m thoondil_conversation run
-   .venv\Scripts\python -m thoondil_conversation console
+   ..\.venv\Scripts\python -m app seed-engagement --id eng_demo --case-ref TNCCPS/2026/DEMO --state active
+   ..\.venv\Scripts\python -m app run
+   ..\.venv\Scripts\python -m app console
    ```
 
 5. Run the end-to-end check:
@@ -66,13 +97,13 @@ Tests (Docker-backed `integration` tests are skipped by default):
 6. Run the integration tests:
 
    ```powershell
-   .venv\Scripts\python -m pytest -m integration
+   ..\.venv\Scripts\python -m pytest -m integration
    ```
 
 7. Run the reply-quality check against Qwen3 and share the report:
 
    ```powershell
-   .venv\Scripts\python -m thoondil_conversation eval --drafter ollama --out eval-qwen3.md
+   ..\.venv\Scripts\python -m app eval --drafter ollama --out eval-qwen3.md
    ```
 
 ## Rules the agent enforces

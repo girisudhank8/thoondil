@@ -3,8 +3,9 @@
   "configurations": [
     {
       "name": "console",
-      "runtimeExecutable": ".venv/Scripts/python.exe",
-      "runtimeArgs": ["-m", "thoondil_conversation", "dev", "--port", "8765"],
+      "runtimeExecutable": "../.venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "app", "dev", "--port", "8765"],
+      "cwd": "backend",
       "port": 8765
     }
   ]
