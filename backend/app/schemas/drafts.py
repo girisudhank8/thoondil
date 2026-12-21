@@ -37,6 +37,7 @@ class DraftPending(WireModel):
     policy_reasons: list[str] = []
     model: str
     created_at: AwareDatetime
+    persona: str | None = None  # Module 2 persona id the reply was written as
 
     @model_validator(mode="after")
     def _hash_matches_text(self) -> DraftPending:

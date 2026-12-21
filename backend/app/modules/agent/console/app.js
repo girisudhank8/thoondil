@@ -40,6 +40,7 @@ const DELIVERY_TEXT = {
 
 const state = {
   meta: null,
+  personas: [],
   engagements: [],
   conversations: [],
   pending: [],
@@ -128,7 +129,7 @@ function renderMeta() {
 function renderEngagements() {
   const list = $("engagements");
   const hasOfficer = Boolean(officerId());
-  if (!changed("engagements", [state.engagements, hasOfficer])) return;
+  if (!changed("engagements", [state.engagements, state.personas, hasOfficer])) return;
   list.replaceChildren(
     ...state.engagements.map((eng) =>
       el("li", { class: "eng" },
@@ -136,6 +137,7 @@ function renderEngagements() {
           el("span", { class: "eng-id" }, eng.id),
           el("span", { class: `pill state-${eng.state}` }, eng.state.replace("_", " "))),
         el("div", { class: "eng-case" }, eng.case_ref, eng.target ? ` · ${eng.target}` : ""),
+        personaPicker(eng, hasOfficer),
         el("div", { class: "eng-actions" },
           eng.allowed_commands.map((cmd) =>
             el("button", {
@@ -154,6 +156,23 @@ function renderEngagements() {
     ...state.engagements.map((eng) => el("option", { value: eng.id }, `${eng.id} (${eng.state})`))
   );
   if (state.engagements.some((e) => e.id === previous)) select.value = previous;
+}
+
+function personaLabel(id) {
+  const p = state.personas.find((x) => x.id === id);
+  return p ? p.label : id;
+}
+
+function personaPicker(eng, hasOfficer) {
+  const select = el("select", {
+    class: "persona-select",
+    "aria-label": `Persona for ${eng.id}`,
+    disabled: !hasOfficer || !state.personas.length,
+    title: hasOfficer ? "New conversations use this persona; ongoing ones keep theirs." : "Enter your officer ID first",
+    onchange: (event) => setPersona(eng, event.target.value),
+  }, ...state.personas.map((p) => el("option", { value: p.id }, p.label)));
+  select.value = eng.persona;
+  return el("label", { class: "persona-row" }, "Persona ", select);
 }
 
 function renderConversations() {
@@ -301,7 +320,8 @@ function renderDraftPanel(force = false) {
     el("div", { class: "draft-card" },
       el("div", { class: "draft-head" },
         el("strong", {}, "Awaiting approval"),
-        el("span", { class: isStub ? "badge badge-stub" : "badge badge-model" }, isStub ? "STUB" : draft.model)),
+        el("span", { class: isStub ? "badge badge-stub" : "badge badge-model" }, isStub ? "STUB" : draft.model),
+        draft.persona ? el("span", { class: "badge badge-persona" }, `as ${personaLabel(draft.persona)}`) : null),
       el("div", { class: blocked ? "verdict verdict-block" : "verdict verdict-send" },
         blocked
           ? `Blocked by content rules: ${draft.policy_reasons.join(", ")}. Edit before approving.`
@@ -493,6 +513,20 @@ async function sendControl(eng, command) {
   }
 }
 
+async function setPersona(eng, persona) {
+  const officer = officerId();
+  if (!officer) return;
+  try {
+    await api(`/api/engagements/${encodeURIComponent(eng.id)}/persona`, {
+      method: "PUT",
+      body: { persona, officer_id: officer },
+    });
+  } catch (err) {
+    window.alert(err.message);
+  }
+  refresh();
+}
+
 async function simulate(event) {
   event.preventDefault();
   const error = $("sim-error");
@@ -534,6 +568,10 @@ function boot() {
   });
   $("simulator").addEventListener("submit", simulate);
   $("sim-new").addEventListener("click", newConversationId);
+  api("/api/personas").then((personas) => {
+    state.personas = personas;
+    renderEngagements();
+  }).catch((err) => console.error("personas failed", err));
   refresh().then(() => {
     if (state.selected && !$("sim-conversation").value) $("sim-conversation").value = state.selected;
   });

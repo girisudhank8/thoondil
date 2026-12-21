@@ -20,11 +20,11 @@ import redis
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api import conversations, dashboard, drafts, engagements, suspects
+from app.api import conversations, dashboard, drafts, engagements, personas, suspects
 from app.api import meta as meta_api
 from app.api.deps import Console, utcnow
 from app.models.engagement import EngagementRepo
-from app.modules.agent.stores import RedisCapabilityStore, RedisLedgerStore
+from app.modules.agent.stores import RedisCapabilityStore, RedisLedgerStore, RedisPersonaStore
 
 CONSOLE_DIR = Path(__file__).parent / "modules" / "agent" / "console"
 
@@ -40,8 +40,9 @@ def create_app(
     app.state.console = Console(
         r=r, repo=repo, meta=meta, clock=clock,
         ledger=RedisLedgerStore(r), capabilities=RedisCapabilityStore(r),
+        personas=RedisPersonaStore(r),
     )
-    for module in (meta_api, engagements, conversations, drafts, suspects, dashboard):
+    for module in (meta_api, engagements, personas, conversations, drafts, suspects, dashboard):
         app.include_router(module.router)
     app.mount("/", StaticFiles(directory=CONSOLE_DIR, html=True), name="console")
     return app

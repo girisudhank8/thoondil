@@ -59,6 +59,8 @@ h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; colo
 .eng-id { font-weight: 600; font-size: 0.9rem; }
 .eng-case { font-size: 0.78rem; color: var(--muted); margin: 0.15rem 0 0.5rem; }
 .eng-actions { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.persona-row { display: flex; align-items: center; gap: 0.4rem; font-size: 0.78rem; color: var(--muted); margin: 0 0 0.5rem; }
+.persona-select { flex: 1; font: inherit; padding: 0.15rem 0.3rem; }
 
 .pill { font-size: 0.7rem; font-weight: 600; padding: 0.15rem 0.5rem; border-radius: 999px; background: var(--suspect); color: var(--muted); }
 .state-active { background: var(--green-soft); color: var(--green); }
@@ -90,6 +92,7 @@ h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; colo
 .badge-sim { background: #e0e7ff; color: #3730a3; }
 .badge-stub { background: var(--amber-soft); color: var(--amber); }
 .badge-model { background: var(--suspect); color: var(--muted); }
+.badge-persona { background: var(--green-soft); color: var(--green); }
 
 .simulator { border-top: 1px solid var(--line); margin-top: 0.8rem; padding-top: 0.8rem; display: flex; flex-direction: column; gap: 0.5rem; }
 .sim-head { display: flex; gap: 0.5rem; align-items: center; font-size: 0.88rem; }

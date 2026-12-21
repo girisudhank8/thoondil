@@ -32,6 +32,7 @@ from app.modules.agent.stores import (
     RedisCapabilityStore,
     RedisLedgerStore,
     RedisManualTurnStore,
+    RedisPersonaStore,
 )
 
 STATES = [s.value for s in EngagementState]
@@ -56,6 +57,7 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner, Runner]:
         ledger=ledger,
         capabilities=capabilities,
         manual=manual,
+        personas=RedisPersonaStore(app.state.redis),
     )
     service = ConversationService(build_graph(deps, InMemorySaver()), publisher, ledger=ledger,
                                   capabilities=capabilities, manual=manual)
@@ -113,6 +115,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         ledger=ledger,
         capabilities=capabilities,
         manual=manual,
+        personas=RedisPersonaStore(r),
     )
     with PostgresSaver.from_conn_string(settings.database_url) as saver:
         saver.setup()

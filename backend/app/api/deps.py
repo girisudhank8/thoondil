@@ -12,7 +12,7 @@ from fastapi import Request
 from pydantic import StringConstraints
 
 from app.models.engagement import EngagementRepo
-from app.modules.agent.stores import RedisCapabilityStore, RedisLedgerStore
+from app.modules.agent.stores import RedisCapabilityStore, RedisLedgerStore, RedisPersonaStore
 from app.modules.agent.views import DraftStatus, classify_drafts, read_topic
 from app.schemas import DraftDecision, DraftPending, NormalizedMessage, topics
 
@@ -31,6 +31,7 @@ class Console:
     clock: Callable[[], datetime]
     ledger: RedisLedgerStore
     capabilities: RedisCapabilityStore
+    personas: RedisPersonaStore
 
     def drafts_and_status(
         self,

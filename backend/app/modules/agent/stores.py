@@ -18,6 +18,7 @@ import json
 import redis
 from pydantic import BaseModel
 
+from app.modules.agent.personas import DEFAULT_PERSONA, PERSONAS
 from app.modules.agent.prompts import Turn
 from app.schemas import (
     SLOTS,
@@ -128,3 +129,27 @@ class RedisManualTurnStore:
         rows.sort(key=lambda row: (row["at"], row["message_id"]))
         return [{"role": "investigator", "text": row["text"], "message_id": row["message_id"]}
                 for row in rows]
+
+
+class PersonaStore(Protocol):
+    def get(self, engagement_id: str) -> str: ...
+    def set(self, engagement_id: str, persona_id: str) -> None: ...
+
+
+PERSONA_KEY = "persona:engagement"
+
+
+class RedisPersonaStore:
+    """Persona per engagement, hash ``persona:engagement``. Module 2 owns it; the
+    engagements table stays Module 4's."""
+
+    def __init__(self, r: redis.Redis) -> None:
+        self._r = r
+
+    def get(self, engagement_id: str) -> str:
+        return self._r.hget(PERSONA_KEY, engagement_id) or DEFAULT_PERSONA
+
+    def set(self, engagement_id: str, persona_id: str) -> None:
+        if persona_id not in PERSONAS:
+            raise ValueError(f"unknown persona {persona_id!r}")
+        self._r.hset(PERSONA_KEY, engagement_id, persona_id)

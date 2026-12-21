@@ -57,7 +57,7 @@ def test_run_eval_with_stub():
 class BrokenDrafter:
     model_name = "broken"
 
-    def draft(self, turns, missing=None):
+    def draft(self, turns, missing=None, persona=None):
         raise DrafterError("model down")
 
 

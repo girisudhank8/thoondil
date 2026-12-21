@@ -17,7 +17,7 @@ class FlakyDrafter(StubDrafter):
     def __init__(self):
         self.down = False
 
-    def draft(self, turns, missing=None):
+    def draft(self, turns, missing=None, persona=None):
         if self.down:
             raise DrafterError("ollama down")
         return super().draft(turns, missing)

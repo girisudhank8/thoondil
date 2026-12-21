@@ -18,9 +18,11 @@ class FakeDrafter:
         self.error = error
         self.calls = []
         self.missing = []
+        self.personas = []
 
-    def draft(self, turns, missing=None):
+    def draft(self, turns, missing=None, persona=None):
         self.calls.append([dict(t) for t in turns])
+        self.personas.append(persona)
         self.missing.append(None if missing is None else list(missing))
         if self.error:
             raise self.error

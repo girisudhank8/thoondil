@@ -1,4 +1,4 @@
-"""Engagements: list them, and pause / resume / take over / terminate."""
+"""Engagements: list them; pause / resume / take over / terminate; pick the persona."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import Console, OfficerId, get_console
 from app.models.engagement import EngagementRow
+from app.modules.agent.personas import PERSONAS
 from app.schemas import (
     CaseControl,
     ControlCommand,
@@ -30,20 +31,26 @@ class ControlIn(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
 
 
-def engagement_json(row: EngagementRow) -> dict[str, Any]:
+class PersonaIn(BaseModel):
+    persona: str
+    officer_id: OfficerId
+
+
+def engagement_json(row: EngagementRow, persona: str) -> dict[str, Any]:
     return {
         "id": row.id,
         "case_ref": row.case_ref,
         "state": row.state.value,
         "target": row.target,
         "platform": row.platform,
+        "persona": persona,
         "allowed_commands": [c.value for c in allowed_commands(row.state)],
     }
 
 
 @router.get("")
 def list_engagements(c: ConsoleDep) -> list[dict[str, Any]]:
-    return [engagement_json(row) for row in c.repo.list_all()]
+    return [engagement_json(row, c.personas.get(row.id)) for row in c.repo.list_all()]
 
 
 @router.post("/{engagement_id}/control")
@@ -61,4 +68,16 @@ def control_engagement(engagement_id: str, body: ControlIn, c: ConsoleDep) -> di
         command=body.command, issued_by=body.officer_id, issued_at=c.clock(),
         reason=body.reason,
     )))
-    return engagement_json(row)
+    return engagement_json(row, c.personas.get(row.id))
+
+
+@router.put("/{engagement_id}/persona")
+def set_persona(engagement_id: str, body: PersonaIn, c: ConsoleDep) -> dict[str, Any]:
+    """New conversations use it; a conversation already under way keeps its persona."""
+    row = c.repo.get(engagement_id)
+    if row is None:
+        raise HTTPException(404, "unknown engagement")
+    if body.persona not in PERSONAS:
+        raise HTTPException(422, f"unknown persona {body.persona!r}")
+    c.personas.set(engagement_id, body.persona)
+    return engagement_json(row, body.persona)

@@ -10,6 +10,7 @@ from typing import Protocol
 import ollama
 
 from app.config import Settings
+from app.modules.agent.personas import persona_prompt
 from app.modules.agent.prompts import PERSONA_DEFAULT, Turn, build_messages, objectives_hint
 
 
@@ -20,7 +21,8 @@ class DrafterError(RuntimeError):
 class Drafter(Protocol):
     model_name: str
 
-    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None) -> str: ...
+    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
+              persona: str | None = None) -> str: ...
     def check_ready(self) -> None: ...
 
 
@@ -48,7 +50,8 @@ class StubDrafter:
 
     model_name = "stub"
 
-    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None) -> str:
+    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
+              persona: str | None = None) -> str:
         n = sum(1 for t in turns if t["role"] == "suspect")
         if missing is None:
             return STUB_REPLIES[(n - 1) % len(STUB_REPLIES)]
@@ -77,11 +80,13 @@ class OllamaDrafter:
         self._persona = persona
         self._client = ollama.Client(host=base_url, timeout=timeout_s)
 
-    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None) -> str:
+    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
+              persona: str | None = None) -> str:
+        system = persona_prompt(persona) if persona else self._persona
         try:
             resp = self._client.chat(
                 model=self.model_name,
-                messages=build_messages(turns, self._persona, objectives_hint(missing or [])),
+                messages=build_messages(turns, system, objectives_hint(missing or [])),
                 think=False,
                 options={"temperature": 0.7, "num_predict": 256},
             )

@@ -39,7 +39,7 @@ from app.modules.agent.drafter import Drafter
 from app.models.engagement import EngagementRepo
 from app.modules.agent.ports import Publisher
 from app.modules.agent.prompts import Turn
-from app.modules.agent.stores import CapabilityStore, LedgerStore, ManualTurnStore
+from app.modules.agent.stores import CapabilityStore, LedgerStore, ManualTurnStore, PersonaStore
 
 Outcome = Literal[
     "ignored",
@@ -71,6 +71,7 @@ class AgentDeps:
     ledger: LedgerStore | None = None
     capabilities: CapabilityStore | None = None
     manual: ManualTurnStore | None = None
+    personas: PersonaStore | None = None
 
 
 def merge_turns(left: list[Turn] | None, right: list[Turn] | None) -> list[Turn]:
@@ -89,6 +90,7 @@ class ConversationState(TypedDict, total=False):
     engagement_id: str
     incoming: dict[str, Any]
     turns: Annotated[list[Turn], merge_turns]
+    persona_id: str | None  # pinned at the first draft; later persona changes do not apply
     pending_draft: dict[str, Any] | None
     decision: dict[str, Any] | None
     outcome: str
@@ -124,7 +126,10 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
 
     def draft(state: ConversationState) -> dict[str, Any]:
         missing = deps.ledger.missing(state["conversation_id"]) if deps.ledger else None
-        text = deps.drafter.draft(state["turns"], missing)
+        persona = state.get("persona_id")
+        if persona is None and deps.personas is not None:
+            persona = deps.personas.get(state["engagement_id"])
+        text = deps.drafter.draft(state["turns"], missing, persona)
         check = check_outbound_text(text, deps.max_draft_chars)
         pending = DraftPending(
             draft_id=new_id("drf"),
@@ -138,9 +143,10 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
             policy_reasons=list(check.reasons),
             model=deps.drafter.model_name,
             created_at=deps.clock(),
+            persona=persona,
         )
         deps.publisher.publish(topics.DRAFT_PENDING, pending)
-        return {"pending_draft": pending.model_dump(mode="json", by_alias=True)}
+        return {"pending_draft": pending.model_dump(mode="json", by_alias=True), "persona_id": persona}
 
     def review(state: ConversationState) -> dict[str, Any]:
         value = interrupt(state["pending_draft"])
