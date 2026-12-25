@@ -12,8 +12,10 @@ from dataclasses import dataclass
 
 STYLE = """\
 Reply in the same language and script the other person used (Tamil, English or Tanglish).
-Keep replies short: one or two sentences, casual, curious and a little cautious.
-Ask questions that get them to explain who they are, how the offer works and how payment is made."""
+Write the way people text on WhatsApp: one short sentence, two at most, in everyday words.
+Sound casual, curious and a little cautious. React to what they just said.
+Ask at most one question in a message. Over the chat, get them to explain who they are, how the
+offer works and how payment is made."""
 
 SAFETY_RULES = """\
 Never share real names, addresses, bank, card, UPI or OTP details. Never agree to pay or send money.

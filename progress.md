@@ -21,15 +21,15 @@ The running record of what is built, what is left and what is waiting on the tea
 | Platform send window respected before sending | ✅ Done |
 | Console: decision outcome, case notes, delivery status | ✅ Done; checked in the browser |
 | Officer take-over replies (AI keeps the history) | ✅ Done; checked in the browser |
-| Victim personas (one per engagement, kept per conversation) | ✅ Done; checked in the browser; ⏳ prompts untested on Qwen3 |
+| Victim personas (one per engagement, kept per conversation) | ✅ Done; checked in the browser; ⏳ only the default persona tested on a real model |
 | Agent reacts to `case.control` (cancel on stop, fresh draft on resume) | ✅ Done; checked in the browser |
-| Message analysis, question planner and officer alerts | ✅ Done with keyword rules; checked in the browser; ⏳ wording untested on a real model |
-| Reply-quality check (`eval`) | ✅ Runs with the stub here; ⏳ Qwen3 run on a teammate laptop |
+| Message analysis, question planner and officer alerts | ✅ Done with keyword rules; checked in the browser and with real Groq replies |
+| Reply-quality check (`eval`) | ✅ Groq passes 12/12 samples; ⏳ Qwen3 run on a teammate laptop |
 | Postgres integration tests (`pytest -m integration`) | ✅ Both pass |
-| Real-model end-to-end smoke test | ⏳ To do with Groq, once the key is set |
+| Real-model end-to-end smoke test | ⏳ To do with Groq (the key is set on Sudhan's laptop) |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-283 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
+313 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -120,10 +120,19 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Planner** (`planner.py`): picks the next move and says why: hand over, deflect, stay in character, probe a contradiction, ask, keep talking or wrap up. Each scam type has its own question order. Only questions that were sent as drafted count as asked; none repeats within 3 suspect messages or is asked more than twice.
 - **Console:** each draft shows its alerts with the suspect's words, and a "Why this reply" line. Carried in the new optional field `DraftPending.insight`.
 
+### Real replies from Groq (25 Dec 2026)
+- `eval` with `openai/gpt-oss-120b`: 3 of 8 samples passed at first, now 12 of 12. A reply takes about 0.5 s; the free limit adds waits of a few seconds after about 8 quick requests.
+- **Language:** code now decides Tamil, Tanglish or English from the suspect's words. Left to itself, the model answered English and Tanglish in Tamil script.
+- **Questions:** one per message, with natural example questions in each language. Typeset dashes and quotes are replaced by what a phone types.
+- **Risky moments:** 4 new samples (OTP twice, "are you a bot?", a child under pressure) and a `safe_move` check. The agent sidesteps the bot question instead of denying it, and asks a person at risk if they are safe.
+- **Known limits:** the checks are simple patterns, so passing does not prove a reply sounds natural. Tamil OTP replies are still stiff, and the payment question is often worded the same way. A Tamil speaker should review `EXAMPLE_QUESTIONS` and `LANGUAGE_RULES` in `prompts.py`.
+- `qwen/qwen3.8-27b` answered nothing when the suspect sent two messages in a row. They are now joined, but its Tanglish was poor, so the default model stays.
+
 ## Yet to do
 
 ### Groq (any laptop)
-- [ ] Put a key in `backend/.env`, run `python -m app eval --drafter groq --out eval-groq.md`, and tune the prompts from the report.
+- [x] Run `eval --drafter groq` and tune the prompts from the report.
+- [ ] Have a Tamil speaker review the Tamil and Tanglish wording in `prompts.py`.
 
 ### Teammate laptop (LLM- and Docker-capable): see the README "Teammate laptop" section
 - [ ] `cd frontend; npm install; npm run dev` and check the three skeleton pages load data from the backend.
@@ -168,6 +177,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
+| 25 Dec 2026 | First real replies from Groq; prompts tuned from 3/8 to 12/12 samples. 313 tests pass. |
 | 25 Dec 2026 | Message analysis, question planner and officer alerts added. 283 tests pass. |
 | 25 Dec 2026 | Groq drafter added. Postgres and Redis run in Docker on Sudhan's laptop for the first time; integration tests and a live check pass. 234 tests pass. `main` made the default branch on GitHub. |
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |

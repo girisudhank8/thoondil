@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, TypedDict
 
@@ -24,7 +25,7 @@ _ROLE = {"suspect": "user", "ai": "assistant", "investigator": "assistant"}
 
 
 SLOT_PHRASES = {
-    "payment_identifier": "how and where they want the payment (UPI ID, bank account or QR)",
+    "payment_identifier": "who the money goes to: the UPI ID, account or number",
     "alternate_contact": "another number, WhatsApp or Telegram ID to reach them",
     "platform_or_website": "the website or app they are using",
     "operator_names": "their name and the company or agency they claim",
@@ -32,25 +33,93 @@ SLOT_PHRASES = {
 }
 
 
-def objectives_hint(missing: Sequence[str]) -> str | None:
+Language = Literal["tamil", "tanglish", "english"]
+
+_TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
+_WORD_RE = re.compile(r"[A-Za-z]{2,}")
+# Common Tamil words and verb endings written in English letters
+_TANGLISH_RE = re.compile(
+    r"(?i)\b(?:naan|neenga|nee|unga\w*|enga\w*|enna|epdi|eppadi|evlo|evvalavu|yaaru?|inga|anga|inaikku|innaikk?u"
+    r"|naalaikku|endha|idhu|adhu|adha|vera|peru|ipp?o|dhaan|thaan|velai|kaasu|panam|illa(?:na)?|vendam|venum|seri|romba|konjam|sollu\w*|solli\w*"
+    r"|pann\w+|iru?kk?u\w*|irukk?\w+|kudu\w*|anupp?u\w*|vaanga|vaang\w+|poda|podunga|tharen|tharom|varum|mudiyum"
+    r"|\w{3,}(?:unga|aanga|alam|alaam))\b")
+LANGUAGE_RULES: dict[Language, str] = {
+    "tamil": "Write this reply in Tamil script, in the everyday spoken Tamil people text to friends, "
+             "never formal or written Tamil: இருக்கு, வேணும், சொல்லுங்க, not இருக்கிறது, வேண்டும், கூறுங்கள். "
+             "Be polite (நீங்க, not நீ). Common English words such as job, UPI and app are fine.",
+    "tanglish": "Write this reply in Tanglish: spoken Tamil typed in English letters, mixed with common "
+                "English words, like \"Enna velai idhu? Konjam sollunga\". Be polite (neenga, not nee). "
+                "Never use Tamil script.",
+    "english": "Write this reply in simple everyday Indian English. Never use Tamil script.",
+}
+
+
+def reply_language(turns: Sequence[Turn]) -> Language | None:
+    """The language of their latest message that shows one. A single word such as
+    "Ok" says little, so an earlier message decides; None for any other script."""
+    texts = [t["text"] for t in reversed(turns) if t["role"] == "suspect"]
+    for text in texts:
+        if _TAMIL_RE.search(text):
+            return "tamil"
+        if _TANGLISH_RE.search(text):
+            return "tanglish"
+        if len(_WORD_RE.findall(text)) >= 2:
+            return "english"
+    return "english" if any(_WORD_RE.search(text) for text in texts) else None
+
+
+# How a person here would really ask. Without examples the model translated the
+# English description word for word, which read oddly in Tamil and Tanglish.
+EXAMPLE_QUESTIONS: dict[str, dict[Language, tuple[str, str]]] = {
+    "payment_identifier": {"english": ("Whose account does the money go to?", "Which number is it for GPay?"),
+                           "tanglish": ("Panam yaaruku pogum?", "GPay number enna?"),
+                           "tamil": ("பணம் யாருக்கு போகும்?", "GPay நம்பர் என்ன?")},
+    "alternate_contact": {"english": ("Do you have any other number?", "Are you on WhatsApp?"),
+                          "tanglish": ("Vera number irukka?", "WhatsApp la irukeengala?"),
+                          "tamil": ("வேற நம்பர் இருக்கா?", "வாட்ஸ்அப்ல இருக்கீங்களா?")},
+    "platform_or_website": {"english": ("Which app is this?", "What is the website name?"),
+                            "tanglish": ("Idhu endha app?", "Website peru enna?"),
+                            "tamil": ("இது எந்த ஆப்?", "வெப்சைட் பேரு என்ன?")},
+    "operator_names": {"english": ("May I know your name?", "Which company is this?"),
+                       "tanglish": ("Neenga yaaru?", "Idhu endha company?"),
+                       "tamil": ("நீங்க யாரு?", "இது எந்த கம்பெனி?")},
+    "claimed_location": {"english": ("Where is your office?", "Which area are you from?"),
+                         "tanglish": ("Unga office enga iruku?", "Neenga endha ooru?"),
+                         "tamil": ("உங்க ஆபீஸ் எங்க இருக்கு?", "நீங்க எந்த ஊரு?")},
+}
+
+
+def objectives_hint(missing: Sequence[str], language: Language | None = None) -> str | None:
     """System-prompt line steering the reply toward the first unknown ledger slot."""
     if not missing:
         return None
-    phrases = "; ".join(SLOT_PHRASES[m] for m in missing)
-    return (f"You still do not know: {phrases}. If it fits naturally, steer toward the "
-            "first one. Ask for only one thing at a time.")
+    hint = (f"In this reply, react briefly to what they just said, then find out {SLOT_PHRASES[missing[0]]}. "
+            "Make that the only question, asked the way this person would ask it")
+    if language is None:
+        return hint + "."
+    first, second = EXAMPLE_QUESTIONS[missing[0]][language]
+    if language == "english":
+        return f'{hint}, for example "{first}" or "{second}". Fit the wording to this chat.'
+    return f'{hint}. Use one of these questions almost word for word: "{first}" or "{second}".'
 
 
-def turn_hint(missing: Sequence[str] | None, plan: TurnPlan | None = None) -> str | None:
+def turn_hint(missing: Sequence[str] | None, plan: TurnPlan | None = None,
+              language: Language | None = None) -> str | None:
     """The planner's guidance when it chose a move other than a question; otherwise
-    the unknown slots, first one first."""
+    a question about the first unknown slot."""
     if plan is not None and plan.guidance:
         return plan.guidance
-    return objectives_hint(missing or [])
+    return objectives_hint(missing or [], language)
 
 
 def build_messages(turns: Sequence[Turn], persona: str, hint: str | None = None) -> list[dict[str, str]]:
-    system = persona if hint is None else f"{persona}\n\n{hint}"
-    return [{"role": "system", "content": system}] + [
-        {"role": _ROLE[t["role"]], "content": t["text"]} for t in turns
-    ]
+    language = reply_language(turns)
+    system = "\n\n".join(part for part in (persona, hint, LANGUAGE_RULES[language] if language else None) if part)
+    messages = [{"role": "system", "content": system}]
+    for t in turns:
+        role = _ROLE[t["role"]]
+        if messages[-1]["role"] == role:  # some models answer nothing to two user messages in a row
+            messages[-1]["content"] += "\n" + t["text"]
+        else:
+            messages.append({"role": role, "content": t["text"]})
+    return messages

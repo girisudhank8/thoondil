@@ -63,7 +63,10 @@ def plan(analysis: TurnAnalysis, missing: Sequence[LedgerSlot], asked: Sequence[
     kinds = [a.kind for a in analysis.alerts]
     if "person_at_risk" in kinds:
         return TurnPlan("hand_over", "They may be a child or in distress. Consider taking over instead of approving.",
-                        guidance="Reply kindly in one short sentence. Ask for no details of any kind.")
+                        guidance="They may be a child, or in danger or distress. This matters more than anything "
+                                 "above. Reply only to that, kindly and calmly, in one or two short sentences: "
+                                 "show that you care and ask if they are safe right now. Do not mention the job, "
+                                 "offer or money, and ask for no other details.")
     risky = next((k for k in kinds if k in DEFLECT), None)
     if risky:
         what = DEFLECT[risky]
@@ -72,8 +75,9 @@ def plan(analysis: TurnAnalysis, missing: Sequence[LedgerSlot], asked: Sequence[
                                  "excuse, as this person would, and keep the chat friendly.")
     if "identity_challenge" in kinds:
         return TurnPlan("stay_in_character", "They suspect a bot or the police. The reply stays calm and in character.",
-                        guidance="They doubt who you are. Do not argue or explain yourself. Sound a little "
-                                 "confused and return to what they were offering.")
+                        guidance="They doubt who you are. Do not answer that question, not even to say no, and "
+                                 "do not use the words bot, AI or police. Sound a little confused or hurt, then "
+                                 "ask about what they were offering.")
     for c in reversed(analysis.contradictions):
         key = f"{c.topic}:{c.earlier.lower()}|{c.latest.lower()}"
         if key not in probed:

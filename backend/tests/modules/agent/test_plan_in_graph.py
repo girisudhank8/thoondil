@@ -77,4 +77,4 @@ def test_guidance_reaches_the_prompt():
     turns = [{"role": "suspect", "text": "OTP sollunga", "message_id": "m1"}]
     _, p = plan_turn(turns, ["operator_names"])
     assert turn_hint(p.missing, p) == p.guidance
-    assert build_messages(turns, "P", turn_hint(p.missing, p))[0]["content"] == f"P\n\n{p.guidance}"
+    assert build_messages(turns, "P", turn_hint(p.missing, p))[0]["content"].startswith(f"P\n\n{p.guidance}\n\n")

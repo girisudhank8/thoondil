@@ -15,7 +15,7 @@ import ollama
 from app.config import Settings
 from app.modules.agent.personas import persona_prompt
 from app.modules.agent.planner import TurnPlan
-from app.modules.agent.prompts import PERSONA_DEFAULT, Turn, build_messages, turn_hint
+from app.modules.agent.prompts import PERSONA_DEFAULT, Turn, build_messages, reply_language, turn_hint
 
 
 class DrafterError(RuntimeError):
@@ -93,6 +93,14 @@ def strip_think(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
+_TYPED = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2026": "..."})
+
+
+def phone_text(text: str) -> str:
+    """Swap typeset punctuation, which gives away a machine, for what a phone keyboard types."""
+    return re.sub(r"\s*[\u2013\u2014]\s*", ", ", text.translate(_TYPED))
+
+
 class OllamaDrafter:
     def __init__(self, model: str, base_url: str, timeout_s: float, persona: str = PERSONA_DEFAULT) -> None:
         self.model_name = model
@@ -106,11 +114,11 @@ class OllamaDrafter:
         try:
             resp = self._client.chat(
                 model=self.model_name,
-                messages=build_messages(turns, system, turn_hint(missing, plan)),
+                messages=build_messages(turns, system, turn_hint(missing, plan, reply_language(turns))),
                 think=False,
                 options={"temperature": 0.7, "num_predict": 256},
             )
-            text = strip_think(resp.message.content or "")
+            text = phone_text(strip_think(resp.message.content or ""))
         except Exception as exc:  # network, timeout, model errors: all retryable
             raise DrafterError(f"{self.model_name} at {self._base_url} failed: {exc}") from exc
         if not text:
@@ -185,14 +193,14 @@ class GroqDrafter:
         system = persona_prompt(persona) if persona else self._persona
         data = self._request("POST", "/chat/completions", {
             "model": self.model_name,
-            "messages": build_messages(turns, system, turn_hint(missing, plan)),
+            "messages": build_messages(turns, system, turn_hint(missing, plan, reply_language(turns))),
             "temperature": 0.7,
             "max_completion_tokens": 1024,  # includes the hidden reasoning
             **_groq_reasoning(self.model_name),
         })
         try:
             choice = data["choices"][0]
-            text = strip_think(choice["message"]["content"] or "")
+            text = phone_text(strip_think(choice["message"]["content"] or ""))
         except (KeyError, IndexError, TypeError) as exc:
             raise DrafterError(f"{self.model_name} sent an unexpected answer") from exc
         if choice.get("finish_reason") == "length":

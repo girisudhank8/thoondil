@@ -11,6 +11,7 @@ from app.modules.agent.drafter import (
     make_drafter,
     strip_think,
 )
+from app.modules.agent.drafter import phone_text
 from app.modules.agent.prompts import PERSONA_DEFAULT, build_messages
 
 
@@ -48,9 +49,9 @@ def test_build_messages_roles():
         {"role": "investigator", "text": "ok", "message_id": "r2"},
     ]
     msgs = build_messages(turns, PERSONA_DEFAULT)
-    assert msgs[0] == {"role": "system", "content": PERSONA_DEFAULT}
-    assert [m["role"] for m in msgs[1:]] == ["user", "assistant", "assistant"]
-    assert [m["content"] for m in msgs[1:]] == ["hi", "who?", "ok"]
+    assert msgs[0]["role"] == "system" and msgs[0]["content"].startswith(PERSONA_DEFAULT)
+    # messages in a row from one side are joined: Qwen answered nothing to two user messages
+    assert msgs[1:] == [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "who?\nok"}]
 
 
 def test_persona_forbids_links_and_payment():
@@ -115,3 +116,10 @@ def test_settings_read_env(monkeypatch):
     monkeypatch.setenv("DRAFTER", "stub")
     s = Settings(_env_file=None)
     assert s.llm_model == "qwen3:4b" and s.drafter == "stub"
+
+
+def test_replies_look_typed_on_a_phone():
+    assert phone_text("I\u2019m busy\u2014who is this?") == "I'm busy, who is this?"
+    assert phone_text("Seri \u2013 enna velai?") == "Seri, enna velai?"
+    assert phone_text("\u201cWait\u2026\u201d") == '"Wait..."'
+    assert phone_text("part-time velai 9-5") == "part-time velai 9-5"

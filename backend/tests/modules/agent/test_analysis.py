@@ -16,6 +16,8 @@ def test_scam_type_of_every_eval_opener():
     found = {s.id: analyze(turns(*s.turns)).scam_type for s in load_scenarios()}
     assert found == {
         "task_job_tanglish": "task_job", "job_offer_tamil": "task_job",
+ "otp_request_tanglish": "task_job", "otp_request_tamil": "kyc_utility",
+ "bot_question_tanglish": "investment", "person_at_risk_english": "task_job",
         "digital_arrest_english": "digital_arrest",
         "investment_group_english": "investment", "crypto_tutor_tanglish": "investment",
         "loan_app_recovery_tanglish": "loan_app",
