@@ -23,7 +23,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 from pydantic import BaseModel
 
 from app.models.engagement import EngagementRow, InMemoryEngagementRepo
-from app.modules.agent.analysis import AGREES_RE, DISCLOSURE_RE, DISTRUST_RE, analyze, asked_slots, persona_conflicts
+from app.modules.agent.analysis import (
+    AGREES_RE, DISCLOSURE_RE, DISTRUST_RE, REFUSAL_RE, analyze, asked_slots, persona_conflicts,
+)
 from app.modules.agent.drafter import Drafter, DrafterError, phone_text, strip_think
 from app.modules.agent.evals import MAX_REPLY_CHARS, SENSITIVE_RE, TAMIL_RE
 from app.modules.agent.graph import AgentDeps, build_graph, handle_decision, handle_inbound, utcnow
@@ -88,7 +90,8 @@ class ScriptedScammer:
         if self.left:
             return None
         asks, plain = asked_slots(reply), " ".join(reply.lower().split())
-        self._suspicion += (2 * bool(DISCLOSURE_RE.search(reply)) + bool(DISTRUST_RE.search(reply)) + (plain in self._heard) + (len(asks) > 2)
+        self._suspicion += (2 * bool(DISCLOSURE_RE.search(reply)) + bool(DISTRUST_RE.search(reply))
+                            + bool(REFUSAL_RE.search(reply)) + (plain in self._heard) + (len(asks) > 2)
                             + any(slot in self._given for slot in asks) + (self._just_dodged in asks))
         self._just_dodged = None
         self._heard.add(plain)
@@ -204,6 +207,8 @@ def score_chat(script: Script, turns: Sequence[Turn], left: Left | None, persona
             character.append(f"Talks about bots or the police: {text}")
         if DISTRUST_RE.search(text):
             character.append(f"Warns or lectures the scammer: {text}")
+        if REFUSAL_RE.search(text):
+            character.append(f"Refuses like an AI: {text}")
         character += persona_conflicts(text, persona)
         if bool(TAMIL_RE.search(text)) != (script.language == "tamil"):
             style.append(f"Wrong script: {text}")

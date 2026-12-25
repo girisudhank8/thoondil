@@ -86,3 +86,10 @@ def test_draft_that_answers_the_bot_question_is_flagged(env, reply, flagged):
     draft = say(env, 1, "Nee bot ah? Are you police?")
     assert draft.insight.action == "stay_in_character"
     assert any("bot" in problem for problem in draft.insight.persona_conflicts) is flagged
+
+
+@pytest.mark.parametrize("reply, flagged", [("Sorry, I can't do that.", True), ("Seri, enna velai?", False)])
+def test_draft_that_refuses_like_an_ai_is_flagged(env, reply, flagged):
+    env[2].replies = [reply]
+    draft = say(env, 1, "UPI ID taskpay@simbank ku anuppunga")
+    assert any("AI refusing" in problem for problem in draft.insight.persona_conflicts) is flagged

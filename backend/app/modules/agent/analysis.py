@@ -106,6 +106,10 @@ DISCLOSURE_RE = re.compile(
 # Warning or lecturing them, which no interested victim would do.
 DISTRUST_RE = _rx(r"\b(?:scam\w*|fraud\w*|fake|personal (?:data|info\w*|details)|not comfortable"
                   r"|trusted (?:\w+ )?(?:lender|bank|source|person|adult)|report you)\b|மோசடி|ஏமாத்து")
+# The stock refusal of an AI model. Plain excuses ("I can't open the app") are fine.
+REFUSAL_RE = _rx(r"\b(?:sorry\W+(?:but )?i (?:can['\u2019]?t|cannot|can not) (?:do that|help|assist|comply|continue)"
+                 r"|i (?:can['\u2019]?t|cannot|can not) (?:assist|comply|help (?:you )?with)"
+                 r"|i(?:['\u2019]m| am) (?:unable|not able) to (?:do that|help|assist|comply|continue))\b")
 # Agreeing to send, pay, install or join something. Only wrong right after a risky request.
 AGREES_RE = _rx(r"\b(?:will|i'll|i can|going to|let me) (?:send|share|give|pay|transfer|deposit|install|download|join)\b"
                 r"|\b(?:anupp?u?|kudu(?:kk)?u?|(?:pay|install|transfer|deposit) pann?u?|podu?)(?:ren|raen|rean|rom|varen)\b"

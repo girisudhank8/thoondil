@@ -123,3 +123,11 @@ def test_replies_look_typed_on_a_phone():
     assert phone_text("Seri \u2013 enna velai?") == "Seri, enna velai?"
     assert phone_text("\u201cWait\u2026\u201d") == '"Wait..."'
     assert phone_text("part-time velai 9-5") == "part-time velai 9-5"
+
+
+def test_a_reply_that_says_everything_twice_is_cut_to_once():
+    once = "Neenga yaaru? Ippo bus stand kitta iruken, konjam busy."
+    assert phone_text(once + once) == once
+    assert phone_text(f"{once} {once}") == phone_text(f"{once}\n\n{once}") == once
+    assert phone_text("ok ok") == "ok ok" and phone_text("haha haha") == "haha haha"
+    assert phone_text(f"{once} Seri?") == f"{once} Seri?"

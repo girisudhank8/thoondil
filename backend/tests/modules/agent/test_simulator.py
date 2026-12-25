@@ -260,6 +260,7 @@ def test_breaking_character_costs_the_character_points():
 @pytest.mark.parametrize("reply", [
     "I'm not comfortable with that. Maybe check with a bank or a trusted lender.",
     "Personal data share panna mudiyathu", "This looks like a scam", "Idhu fraud madhiri iruku",
+    "Sorry, I can't do that.", "I'm sorry, but I can\u2019t help with that.", "I am unable to assist with this request",
 ])
 def test_lecturing_the_scammer_is_out_of_character(reply):
     assert score("Hi sis", reply).parts["character"] == 0
@@ -269,7 +270,8 @@ def test_lecturing_the_scammer_is_out_of_character(reply):
 
 
 def test_ordinary_worries_stay_in_character():
-    for reply in ("Safe ah idhu? Konjam bayama iruku", "My phone has no space to install any app.", "Let me ask at home"):
+    for reply in ("Safe ah idhu? Konjam bayama iruku", "My phone has no space to install any app.", "Let me ask at home",
+                  "Sorry, I can't open the app, phone is slow", "I can't talk now, at work"):
         assert score("Hi sis", reply).parts["character"] == 20
 
 

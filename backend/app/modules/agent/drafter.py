@@ -104,8 +104,12 @@ _TYPED = str.maketrans({"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '
 
 
 def phone_text(text: str) -> str:
-    """Swap typeset punctuation, which gives away a machine, for what a phone keyboard types."""
-    return re.sub(r"\s*[\u2013\u2014]\s*", ", ", text.translate(_TYPED))
+    """Swap typeset punctuation, which gives away a machine, for what a phone keyboard types,
+    and drop the second half of a reply that says everything twice."""
+    text = re.sub(r"\s*[\u2013\u2014]\s*", ", ", text.translate(_TYPED)).strip()
+    half = len(text) // 2
+    first = text[:half].strip()
+    return first if len(first) >= 20 and first == text[half:].strip() else text
 
 
 class OllamaDrafter:

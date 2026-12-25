@@ -38,7 +38,7 @@ from app.schemas import (
 )
 from app.modules.agent.drafter import Drafter
 from app.models.engagement import EngagementRepo
-from app.modules.agent.analysis import DISCLOSURE_RE, persona_conflicts, unanswered
+from app.modules.agent.analysis import DISCLOSURE_RE, REFUSAL_RE, persona_conflicts, unanswered
 from app.modules.agent.lessons import Situation, from_decision
 from app.modules.agent.planner import CURRENT, Behaviour, TurnPlan, plan_turn
 from app.modules.agent.ports import Publisher
@@ -199,6 +199,8 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
             problems = persona_conflicts(text, persona)
             if insight.action == "stay_in_character" and DISCLOSURE_RE.search(text):
                 problems.append("The reply answers whether this is a bot or the police. Edit that part out.")
+            if REFUSAL_RE.search(text):
+                problems.append("The reply sounds like an AI refusing. Edit it or reject it.")
             insight = insight.model_copy(update={
                 "persona_conflicts": problems,
                 "marked_detail": note_detail(state["conversation_id"], text) if deps.decoys is not None else None})
