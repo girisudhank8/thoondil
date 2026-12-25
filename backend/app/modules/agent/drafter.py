@@ -14,7 +14,8 @@ import ollama
 
 from app.config import Settings
 from app.modules.agent.personas import persona_prompt
-from app.modules.agent.prompts import PERSONA_DEFAULT, Turn, build_messages, objectives_hint
+from app.modules.agent.planner import TurnPlan
+from app.modules.agent.prompts import PERSONA_DEFAULT, Turn, build_messages, turn_hint
 
 
 class DrafterError(RuntimeError):
@@ -25,7 +26,7 @@ class Drafter(Protocol):
     model_name: str
 
     def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
-              persona: str | None = None) -> str: ...
+              persona: str | None = None, plan: TurnPlan | None = None) -> str: ...
     def check_ready(self) -> None: ...
 
 
@@ -44,6 +45,18 @@ STUB_SLOT_REPLIES = {
     "claimed_location": "Where is your office? Chennai ah?",
 }
 STUB_DONE = "Ok wait, let me check with my family and tell you."
+STUB_ACTION_REPLIES = {
+    "hand_over": "Are you ok? Please talk to someone at home.",
+    "stay_in_character": "What? I did not understand. You only messaged me first.",
+    "probe_contradiction": "Wait, earlier you told a different place no? I am confused.",
+    "engage": "Ok ok, I am listening. Tell me slowly.",
+}
+STUB_DEFLECT_REPLIES = {
+    "OTP": "OTP? My phone is not showing any message, network problem here.",
+    "ID": "My ID card is with my brother, he will come at night only.",
+    "remote": "My phone has no space to install any app.",
+    "video": "Video call is not possible now, people are at home.",
+}
 
 
 class StubDrafter:
@@ -54,10 +67,14 @@ class StubDrafter:
     model_name = "stub"
 
     def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
-              persona: str | None = None) -> str:
+              persona: str | None = None, plan: TurnPlan | None = None) -> str:
         n = sum(1 for t in turns if t["role"] == "suspect")
         if missing is None:
             return STUB_REPLIES[(n - 1) % len(STUB_REPLIES)]
+        if plan is not None and plan.action == "deflect":
+            return next(text for word, text in STUB_DEFLECT_REPLIES.items() if word in plan.reason)
+        if plan is not None and plan.action in STUB_ACTION_REPLIES:
+            return STUB_ACTION_REPLIES[plan.action]
         if n <= 1:
             return STUB_OPENER
         return STUB_SLOT_REPLIES[missing[0]] if missing else STUB_DONE
@@ -84,12 +101,12 @@ class OllamaDrafter:
         self._client = ollama.Client(host=base_url, timeout=timeout_s)
 
     def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
-              persona: str | None = None) -> str:
+              persona: str | None = None, plan: TurnPlan | None = None) -> str:
         system = persona_prompt(persona) if persona else self._persona
         try:
             resp = self._client.chat(
                 model=self.model_name,
-                messages=build_messages(turns, system, objectives_hint(missing or [])),
+                messages=build_messages(turns, system, turn_hint(missing, plan)),
                 think=False,
                 options={"temperature": 0.7, "num_predict": 256},
             )
@@ -164,11 +181,11 @@ class GroqDrafter:
             raise DrafterError("Groq sent an answer that is not JSON") from exc
 
     def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
-              persona: str | None = None) -> str:
+              persona: str | None = None, plan: TurnPlan | None = None) -> str:
         system = persona_prompt(persona) if persona else self._persona
         data = self._request("POST", "/chat/completions", {
             "model": self.model_name,
-            "messages": build_messages(turns, system, objectives_hint(missing or [])),
+            "messages": build_messages(turns, system, turn_hint(missing, plan)),
             "temperature": 0.7,
             "max_completion_tokens": 1024,  # includes the hidden reasoning
             **_groq_reasoning(self.model_name),

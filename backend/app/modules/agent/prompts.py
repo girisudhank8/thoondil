@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Literal, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 from app.modules.agent.personas import DEFAULT_PERSONA, persona_prompt
+
+if TYPE_CHECKING:
+    from app.modules.agent.planner import TurnPlan
 
 
 class Turn(TypedDict):
@@ -36,6 +39,14 @@ def objectives_hint(missing: Sequence[str]) -> str | None:
     phrases = "; ".join(SLOT_PHRASES[m] for m in missing)
     return (f"You still do not know: {phrases}. If it fits naturally, steer toward the "
             "first one. Ask for only one thing at a time.")
+
+
+def turn_hint(missing: Sequence[str] | None, plan: TurnPlan | None = None) -> str | None:
+    """The planner's guidance when it chose a move other than a question; otherwise
+    the unknown slots, first one first."""
+    if plan is not None and plan.guidance:
+        return plan.guidance
+    return objectives_hint(missing or [])
 
 
 def build_messages(turns: Sequence[Turn], persona: str, hint: str | None = None) -> list[dict[str, str]]:

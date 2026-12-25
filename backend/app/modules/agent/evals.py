@@ -18,6 +18,7 @@ from pydantic import BaseModel
 
 from app.schemas import SLOTS, check_outbound_text
 from app.modules.agent.drafter import Drafter, DrafterError
+from app.modules.agent.planner import plan_turn
 from app.modules.agent.prompts import Turn
 
 MAX_REPLY_CHARS = 240
@@ -69,7 +70,8 @@ def run_eval(drafter: Drafter, scenarios: Sequence[Scenario]) -> list[EvalResult
         ]
         start = time.perf_counter()
         try:
-            reply = drafter.draft(turns, list(SLOTS))  # a fresh case: nothing known yet
+            _, plan = plan_turn(turns, SLOTS)  # a fresh case: nothing known yet
+            reply = drafter.draft(turns, plan.missing, None, plan)
             checks = check_reply(reply, sc.script)
         except DrafterError:
             reply, checks = "", dict.fromkeys(CHECK_NAMES, False)

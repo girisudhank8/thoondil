@@ -30,6 +30,15 @@ const OUTCOME_TEXT = {
   stale_decision: () => "Not sent: a newer message replaced this draft.",
   cancelled: () => "Not sent: the engagement was paused, taken over or ended before a decision.",
 };
+const SCAM_LABELS = {
+  task_job: "Task or job scam",
+  investment: "Investment scam",
+  digital_arrest: "Digital arrest scam",
+  loan_app: "Loan app scam",
+  kyc_utility: "KYC or bill scam",
+  parcel_fee: "Parcel fee scam",
+};
+const STAGE_LABELS = { contact: "first contact", pressure: "applying pressure", payment: "asking for money" };
 const DELIVERY_TEXT = {
   queued: "queued",
   sent: "sent",
@@ -278,6 +287,22 @@ function selectedEngagement() {
   return conv ? state.engagements.find((e) => e.id === conv.engagement_id) || null : null;
 }
 
+// What the agent noticed and why it chose this reply. Keyword rules, so leads only.
+function insightBlock(insight) {
+  if (!insight) return null;
+  const type = SCAM_LABELS[insight.scam_type];
+  return el("div", { class: "insight" },
+    ...insight.alerts.map((a) =>
+      el("div", { class: a.critical ? "alert alert-critical" : "alert", role: a.critical ? "alert" : "note" },
+        el("strong", {}, a.message), el("span", {}, `They wrote: “${a.evidence}”`))),
+    ...insight.contradictions.map((c) =>
+      el("div", { class: "alert" },
+        el("strong", {}, "Possible contradiction."), el("span", {}, `Said ${c.earlier} earlier, ${c.latest} later.`))),
+    el("p", { class: "why" }, el("strong", {}, "Why this reply: "), insight.reason),
+    el("p", { class: "hint" },
+      `${type ? `Looks like: ${type}` : "Scam type not clear yet"} · Stage: ${STAGE_LABELS[insight.stage] || insight.stage}`));
+}
+
 function renderDraftPanel(force = false) {
   const panel = $("draft-panel");
   const eng = selectedEngagement();
@@ -327,6 +352,7 @@ function renderDraftPanel(force = false) {
         blocked
           ? `Blocked by content rules: ${draft.policy_reasons.join(", ")}. Edit before approving.`
           : "Passes content rules (text only, no links)."),
+      insightBlock(draft.insight),
       el("label", { class: "hint", for: "draft-text" }, "Reply text. Edit it to send your own wording."),
       textarea,
       el("div", { class: "draft-actions" },

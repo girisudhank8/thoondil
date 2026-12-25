@@ -1,6 +1,6 @@
 """Conversation agent: one LangGraph thread per conversation.
 
-    START -> ingest -> gate -> draft -> review (interrupt: officer decides) -> dispatch -> END
+    START -> ingest -> gate -> draft (analyse, plan, write) -> review (interrupt: officer decides) -> dispatch -> END
                                          \\-> END when case.control cancels the draft
                           \\-> END when the engagement is not active
 
@@ -38,6 +38,7 @@ from app.schemas import (
 )
 from app.modules.agent.drafter import Drafter
 from app.models.engagement import EngagementRepo
+from app.modules.agent.planner import plan_turn
 from app.modules.agent.ports import Publisher
 from app.modules.agent.prompts import Turn
 from app.modules.agent.stores import CapabilityStore, LedgerStore, ManualTurnStore, PersonaStore
@@ -93,6 +94,9 @@ class ConversationState(TypedDict, total=False):
     incoming: dict[str, Any]
     turns: Annotated[list[Turn], merge_turns]
     persona_id: str | None  # pinned at the first draft; later persona changes do not apply
+    asked: list[tuple[str, int]]  # questions sent: (slot, suspect-message count)
+    probed: list[str]  # contradictions already raised with the suspect
+    probe: str | None  # the one the waiting draft raises
     pending_draft: dict[str, Any] | None
     decision: dict[str, Any] | None
     outcome: str
@@ -135,7 +139,12 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
         persona = state.get("persona_id")
         if persona is None and deps.personas is not None:
             persona = deps.personas.get(state["engagement_id"])
-        text = deps.drafter.draft(state["turns"], missing, persona)
+        insight = plan = None
+        if missing is not None:
+            asked = [(slot, turn) for slot, turn in state.get("asked") or []]
+            insight, plan = plan_turn(state["turns"], missing, asked, state.get("probed") or [])
+            missing = plan.missing
+        text = deps.drafter.draft(state["turns"], missing, persona, plan)
         check = check_outbound_text(text, deps.max_draft_chars)
         pending = DraftPending(
             draft_id=new_id("drf"),
@@ -150,9 +159,11 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
             model=deps.drafter.model_name,
             created_at=deps.clock(),
             persona=persona,
+            insight=insight,
         )
         deps.publisher.publish(topics.DRAFT_PENDING, pending)
-        return {"pending_draft": pending.model_dump(mode="json", by_alias=True), "persona_id": persona}
+        return {"pending_draft": pending.model_dump(mode="json", by_alias=True), "persona_id": persona,
+                "probe": plan.probe if plan else None}
 
     def review(state: ConversationState) -> dict[str, Any]:
         value = interrupt(state["pending_draft"])
@@ -191,7 +202,15 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
         )
         deps.publisher.publish(topics.MSG_OUTBOUND_REQUEST, request)
         turn: Turn = {"role": "ai", "text": text, "message_id": request.request_id}
-        return {"outcome": "sent", "turns": [turn], "pending_draft": None}
+        sent: dict[str, Any] = {"outcome": "sent", "turns": [turn], "pending_draft": None}
+        # An edited reply may not contain the planned question, so only an approved one counts.
+        if decision.action == "approve" and pending.insight is not None:
+            if pending.insight.objective:
+                count = sum(t["role"] == "suspect" for t in state["turns"])
+                sent["asked"] = [*(state.get("asked") or []), (pending.insight.objective, count)]
+            if state.get("probe"):
+                sent["probed"] = [*(state.get("probed") or []), state["probe"]]
+        return sent
 
     builder = StateGraph(ConversationState)
     builder.add_node("ingest", ingest)

@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, Field, model_validator
 
 from app.schemas._base import Sha256Hex, WireModel
 from app.schemas.hashing import sha256_hex
+from app.schemas.insight import DraftInsight
 from app.schemas.messages import PolicyVerdict
 
 DraftAction = Literal["approve", "edit", "reject"]
@@ -39,6 +40,7 @@ class DraftPending(WireModel):
     model: str
     created_at: AwareDatetime
     persona: str | None = None  # Module 2 persona id the reply was written as
+    insight: DraftInsight | None = None  # alerts, and why the agent chose this reply
 
     @model_validator(mode="after")
     def _hash_matches_text(self) -> DraftPending:
