@@ -14,7 +14,7 @@ The abstract is due on **27 Dec 2026**.
 |---|---|---|
 | 1. Connectors | Vishwak | `backend/app/modules/connectors/`, `backend/tests/modules/connectors/` |
 | 2. Agent, plus the match review page | Girisudhan | `backend/app/modules/agent/`, `backend/app/api/matches.py` (new), `frontend/`, `backend/tests/modules/agent/` |
-| 3. Profiling | ani | `backend/app/modules/profiling/`, `backend/app/api/suspects.py`, `backend/tests/modules/profiling/` |
+| 3. Profiling | Abi | `backend/app/modules/profiling/`, `backend/app/api/suspects.py`, `backend/tests/modules/profiling/` |
 | 4. Browser agent and test shop | Navstricks | `backend/app/modules/browser_agent/`, `test_shops/` (new), `backend/tests/modules/browser_agent/` |
 
 Module 2 takes the match page today because Module 4 has the most left to build.
