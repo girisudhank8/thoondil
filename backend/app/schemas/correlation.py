@@ -6,9 +6,9 @@ says ``state``. ``decision`` is used here, to be confirmed by the team.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import AwareDatetime, Field, StringConstraints
 
 from app.schemas._base import WireModel
 
@@ -37,3 +37,15 @@ class CorrelationHit(WireModel):
     score: float
     caveat: str
     decision: Literal["pending", "approved", "rejected"] = "pending"
+
+
+class MatchDecision(WireModel):
+    """An officer's verdict on a hit (dashboard -> Module 3 on ``match.decision``).
+    The newest decision for a ``hit_id`` wins; the hit itself is never rewritten."""
+
+    schema_: Literal["match_decision/1"] = Field("match_decision/1", alias="schema")
+    hit_id: str
+    decision: Literal["approved", "rejected"]
+    officer_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    note: str | None = None
+    decided_at: AwareDatetime

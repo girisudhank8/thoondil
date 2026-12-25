@@ -26,7 +26,7 @@ docker-compose.yml       postgres + redis; ollama under the "llm" profile
 progress.md              what is done, what is left, what waits on the team
 ```
 
-Run every backend command from `backend/`.
+Run every backend command from `backend/`. Who owns what, and the contract between modules: [TEAMWORK.md](TEAMWORK.md).
 
 ## Light laptop (no Docker, no LLM)
 

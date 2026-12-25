@@ -70,6 +70,7 @@ def test_approve_publishes_outbound_request(env):
     assert req.approved_by == "OFC-7" and req.text == d.text
     assert req.decision_trace_id == d.draft_id and req.policy_verdict == "send"
     assert req.origin == "ai_approved" and req.engagement_id == "eng_1" and req.not_before == T0
+    assert req.platform == "simulator"
 
 
 def test_edit_sends_officer_text(env):

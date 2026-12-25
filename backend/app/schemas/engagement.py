@@ -9,6 +9,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from enum import StrEnum
 
+from app.schemas.messages import Origin
+
 
 class EngagementState(StrEnum):
     DRAFT = "draft"
@@ -47,3 +49,10 @@ def transition(current: EngagementState, target: EngagementState) -> EngagementS
 
 def ai_may_send(state: EngagementState) -> bool:
     return state is EngagementState.ACTIVE
+
+
+def may_send(state: EngagementState, origin: Origin) -> bool:
+    """Every connector's send guard: AI replies while active, officer replies while taken over."""
+    if origin == "human_manual":
+        return state is EngagementState.TAKEN_OVER
+    return ai_may_send(state)

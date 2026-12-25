@@ -86,7 +86,8 @@ def manual_reply(conversation_id: str, body: ReplyIn, c: ConsoleDep) -> dict[str
         raise HTTPException(422, {"reasons": list(check.reasons)})
     request = OutboundRequest(
         request_id=new_id("req"), case_ref=row.case_ref, engagement_id=row.id,
-        conversation_id=conversation_id, text=body.text, not_before=c.clock(),
+        conversation_id=conversation_id, platform=latest.platform, text=body.text,
+        not_before=c.clock(),
         origin="human_manual", decision_trace_id=None, approved_by=body.officer_id,
         policy_verdict="send",
     )

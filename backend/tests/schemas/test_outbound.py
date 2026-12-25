@@ -14,6 +14,7 @@ def make_req(**kw):
         case_ref="TNCCPS/2026/0142",
         engagement_id="eng_1",
         conversation_id="conv_1",
+        platform="simulator",
         text="Sari, eppadi pay pannanum?",
         not_before=T0,
         origin="ai_approved",
