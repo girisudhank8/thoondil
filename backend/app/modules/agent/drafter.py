@@ -68,6 +68,10 @@ class StubDrafter:
 
     def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
               persona: str | None = None, plan: TurnPlan | None = None) -> str:
+        text = self._reply(turns, missing, plan)
+        return f"{plan.detail}. {text}" if plan is not None and plan.detail else text
+
+    def _reply(self, turns: Sequence[Turn], missing: Sequence[str] | None, plan: TurnPlan | None) -> str:
         n = sum(1 for t in turns if t["role"] == "suspect")
         if missing is None:
             return STUB_REPLIES[(n - 1) % len(STUB_REPLIES)]

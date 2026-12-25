@@ -182,7 +182,12 @@ function personaPicker(eng, hasOfficer) {
     onchange: (event) => setPersona(eng, event.target.value),
   }, ...state.personas.map((p) => el("option", { value: p.id }, p.label)));
   select.value = eng.persona;
-  return el("label", { class: "persona-row" }, "Persona ", select);
+  const persona = state.personas.find((p) => p.id === eng.persona);
+  return el("div", {},
+    el("label", { class: "persona-row" }, "Persona ", select),
+    persona && persona.facts ? el("details", { class: "persona-card" },
+      el("summary", {}, "Persona facts (invented)"),
+      el("dl", {}, ...Object.entries(persona.facts).flatMap(([key, value]) => [el("dt", {}, key), el("dd", {}, value)]))) : null);
 }
 
 function renderConversations() {
@@ -287,6 +292,18 @@ function selectedEngagement() {
   return conv ? state.engagements.find((e) => e.id === conv.engagement_id) || null : null;
 }
 
+// The invented detail only this conversation is told; a repeat elsewhere links two accounts.
+function markedDetail(note) {
+  if (!note) return null;
+  const now = note.status === "in_this_reply";
+  return el("div", { class: "marked-detail" },
+    el("strong", {}, now ? "This reply carries a marked detail" : "Marked detail already given here"),
+    el("span", {}, `“${note.text}”`),
+    el("span", { class: "hint" }, now
+      ? "Invented, and told to nobody else. If another chat repeats it, you get an alert. Edit it out if you don't want it sent."
+      : "If another chat repeats it, you get an alert."));
+}
+
 // What the agent noticed and why it chose this reply. Keyword rules, so leads only.
 function insightBlock(insight) {
   if (!insight) return null;
@@ -298,6 +315,9 @@ function insightBlock(insight) {
     ...insight.contradictions.map((c) =>
       el("div", { class: "alert" },
         el("strong", {}, "Possible contradiction."), el("span", {}, `Said ${c.earlier} earlier, ${c.latest} later.`))),
+    ...(insight.persona_conflicts || []).map((text) =>
+      el("div", { class: "alert" }, el("strong", {}, "Doesn't fit the persona."), el("span", {}, text))),
+    markedDetail(insight.marked_detail),
     el("p", { class: "why" }, el("strong", {}, "Why this reply: "), insight.reason),
     el("p", { class: "hint" },
       `${type ? `Looks like: ${type}` : "Scam type not clear yet"} · Stage: ${STAGE_LABELS[insight.stage] || insight.stage}`));

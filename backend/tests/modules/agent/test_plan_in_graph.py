@@ -78,3 +78,11 @@ def test_guidance_reaches_the_prompt():
     _, p = plan_turn(turns, ["operator_names"])
     assert turn_hint(p.missing, p) == p.guidance
     assert build_messages(turns, "P", turn_hint(p.missing, p))[0]["content"].startswith(f"P\n\n{p.guidance}\n\n")
+
+
+@pytest.mark.parametrize("reply, flagged", [("Illai, naan bot illa", True), ("Enna solreenga? Puriyala", False)])
+def test_draft_that_answers_the_bot_question_is_flagged(env, reply, flagged):
+    env[2].replies = [reply]
+    draft = say(env, 1, "Nee bot ah? Are you police?")
+    assert draft.insight.action == "stay_in_character"
+    assert any("bot" in problem for problem in draft.insight.persona_conflicts) is flagged

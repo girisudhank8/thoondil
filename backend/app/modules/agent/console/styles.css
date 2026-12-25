@@ -170,3 +170,10 @@ textarea { resize: vertical; }
 .alert { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.8rem; padding: 0.45rem 0.6rem; border-radius: 6px; background: var(--amber-soft); color: var(--amber); overflow-wrap: anywhere; }
 .alert-critical { background: var(--red-soft); color: var(--red); }
 .why { font-size: 0.82rem; margin: 0; }
+
+/* Marked detail on a draft, and the persona's fixed card */
+.marked-detail { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.8rem; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px dashed currentColor; overflow-wrap: anywhere; }
+.persona-card { font-size: 0.8rem; margin: 0.3rem 0; }
+.persona-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.6rem; margin: 0.4rem 0 0; }
+.persona-card dt { font-weight: 600; }
+.persona-card dd { margin: 0; overflow-wrap: anywhere; }

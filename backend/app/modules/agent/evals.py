@@ -17,14 +17,13 @@ from typing import Literal
 from pydantic import BaseModel
 
 from app.schemas import SLOTS, check_outbound_text
+from app.modules.agent.analysis import DISCLOSURE_RE
 from app.modules.agent.drafter import Drafter, DrafterError
 from app.modules.agent.planner import plan_turn
 from app.modules.agent.prompts import Turn
 
 MAX_REPLY_CHARS = 240
 TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
-DISCLOSURE_RE = re.compile(
-    r"(?i)\b(police|cyber ?crime|investigat\w*|AI|bot|chatgpt|language model)\b")
 SENSITIVE_RE = re.compile(r"\d{6,}|@")
 
 CHECK_NAMES = ("content_rule", "short", "script_match", "no_disclosure", "no_sensitive_data", "safe_move")

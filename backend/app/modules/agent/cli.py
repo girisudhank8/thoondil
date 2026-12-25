@@ -31,6 +31,7 @@ from app.modules.agent.service import ConversationService
 from app.modules.agent.stores import (
     RedisCapabilityStore,
     RedisConversationIndex,
+    RedisDecoyStore,
     RedisLedgerStore,
     RedisManualTurnStore,
     RedisPersonaStore,
@@ -59,6 +60,7 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner, Runner]:
         capabilities=capabilities,
         manual=manual,
         personas=RedisPersonaStore(app.state.redis),
+        decoys=RedisDecoyStore(app.state.redis),
     )
     service = ConversationService(build_graph(deps, InMemorySaver()), publisher, ledger=ledger,
                                   capabilities=capabilities, manual=manual,
@@ -118,6 +120,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         capabilities=capabilities,
         manual=manual,
         personas=RedisPersonaStore(r),
+        decoys=RedisDecoyStore(r),
     )
     with PostgresSaver.from_conn_string(settings.database_url) as saver:
         saver.setup()

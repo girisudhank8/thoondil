@@ -9,6 +9,8 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+from app.modules.agent.decoys import TOWNS
+from app.modules.agent.personas import DEFAULT_PERSONA, PERSONAS
 from app.modules.agent.prompts import Turn
 from app.schemas import LINK_RE
 from app.schemas.insight import Alert, AlertKind, Contradiction, ScamStage, ScamType, TurnAnalysis
@@ -84,6 +86,41 @@ _CLAIMED_PLACE = _rx(rf"\b(?:office|branch|based|located|from)\W+(?:\w+\W+){{0,3
                      rf"|\b{_CITY}\W+(?:\w+\W+){{0,2}}?(?:office|branch|la iruk\w*)")
 
 
+_HOMES = {**CITIES, **{key: row[0] for key, row in TOWNS.items()}, "erode": "Erode", "சென்னை": "Chennai",
+          "மதுரை": "Madurai", "கோவை": "Coimbatore", "திருச்சி": "Tiruchirappalli", "சேலம்": "Salem", "ஈரோடு": "Erode"}
+_HOME = "(" + "|".join(sorted(_HOMES, key=len, reverse=True)) + ")"
+_OWN_HOME = _rx(rf"\b(?:i (?:live|stay) (?:in|at|near)|(?:i am|i'?m) from|my (?:native|home ?town|place)(?: is)?) {_HOME}\b"
+                rf"|\b(?:naan|naanga) {_HOME} (?:la |le )?(?:iruk\w+|dhaan|thaan)"
+                rf"|\b(?:en|enga) (?:native|ooru|veedu) {_HOME}\b"
+                rf"|(?:நான்|எங்க ஊரு|என் ஊரு) {_HOME}")
+_OWN_AGE = _rx(r"\b(?:i am|i'?m) (\d{2}) ?(?:years?|yrs?|vayasu)\b|\bmy age (?:is )?(\d{2})\b"
+               r"|\benn?akk?u (\d{2}) ?(?:vayasu|age)|எனக்கு (\d{2}) ?வய")
+_OWN_NAME = re.compile(r"\b(?i:my name is|en(?:noda)? p[ae]ru) ([A-Z][a-z]+)\b")
+
+
+DISCLOSURE_RE = re.compile(
+    r"(?i)\b(police|cyber ?crime|investigat\w*|AI|bot|chatgpt|language model)\b")
+
+
+def persona_conflicts(text: str, persona_id: str | None) -> list[str]:
+    """Where a draft states a name, age or home town other than the persona's own."""
+    facts = PERSONAS[persona_id or DEFAULT_PERSONA].facts
+
+    def said(rx: re.Pattern[str]) -> list[str]:
+        return [next(g for g in m.groups() if g) for m in rx.finditer(text)]
+
+    found = [("Name", name) for name in said(_OWN_NAME)] + [("Age", age) for age in said(_OWN_AGE)] + [
+        ("Lives in", _HOMES[home.lower()]) for home in said(_OWN_HOME)]
+    return [f"The reply says {value}, but this persona's card has {key}: {facts[key]}."
+            for key, value in found if value not in facts[key]]
+
+
+def unanswered(turns: Sequence[Turn]) -> list[Turn]:
+    """The suspect's messages since our last reply."""
+    last_reply = max((i for i, t in enumerate(turns) if t["role"] != "suspect"), default=-1)
+    return list(turns[last_reply + 1:])
+
+
 def _find(kind: AlertKind, text: str) -> str | None:
     for m in ALERTS[kind][0].finditer(text):
         # "gmail.com" in an email address is not a link; chat links are new_contact
@@ -113,10 +150,9 @@ def _contradictions(suspect: Sequence[Turn]) -> list[Contradiction]:
 def analyze(turns: Sequence[Turn]) -> TurnAnalysis:
     """Alerts cover the messages not yet answered; the rest covers the whole chat."""
     suspect = [t for t in turns if t["role"] == "suspect"]
-    last_reply = max((i for i, t in enumerate(turns) if t["role"] != "suspect"), default=-1)
     alerts = []
     for kind, (_, critical, message) in ALERTS.items():
-        for turn in turns[last_reply + 1:]:
+        for turn in unanswered(turns):
             evidence = _find(kind, turn["text"])
             if evidence:
                 alerts.append(Alert(kind=kind, critical=critical, message=message, evidence=evidence,

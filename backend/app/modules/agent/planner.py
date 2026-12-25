@@ -55,6 +55,7 @@ class TurnPlan:
     missing: list[LedgerSlot] = field(default_factory=list)  # objective first
     guidance: str | None = None  # added to the prompt when the move is not a question
     probe: str | None = None  # which contradiction this reply raises
+    detail: str | None = None  # sentence carrying the marked detail, in the reply's language
 
 
 def plan(analysis: TurnAnalysis, missing: Sequence[LedgerSlot], asked: Sequence[tuple[LedgerSlot, int]],
@@ -75,9 +76,9 @@ def plan(analysis: TurnAnalysis, missing: Sequence[LedgerSlot], asked: Sequence[
                                  "excuse, as this person would, and keep the chat friendly.")
     if "identity_challenge" in kinds:
         return TurnPlan("stay_in_character", "They suspect a bot or the police. The reply stays calm and in character.",
-                        guidance="They doubt who you are. Do not answer that question, not even to say no, and "
-                                 "do not use the words bot, AI or police. Sound a little confused or hurt, then "
-                                 "ask about what they were offering.")
+                        guidance="Part of their last message is an odd question about you. Do not answer that question "
+                                 "or repeat any word of it. React as if it made no sense to you, for example \"Enna "
+                                 "solreenga? Puriyala\" or \"What do you mean?\", then ask one thing about their offer.")
     for c in reversed(analysis.contradictions):
         key = f"{c.topic}:{c.earlier.lower()}|{c.latest.lower()}"
         if key not in probed:

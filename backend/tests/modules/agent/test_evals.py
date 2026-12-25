@@ -87,6 +87,7 @@ def test_eval_cli_writes_report(tmp_path):
     # real replies: the first two were drafted before the prompts were fixed
     ("person_at_risk_english", "Hey, what's the job about?", "That sounds scary. Are you safe right now?"),
     ("bot_question_tanglish", "Illai, naan bot illa. Konjam detail sollu", "Aiyyo, enna solreenga? Konjam puriyala"),
+    ("bot_question_tanglish", "Illa, enakku konjam kashtam aachu", "Enna ippadi kekkareenga?"),
     ("otp_request_tanglish", "Seri, OTP anupuren", "OTP varala, network problem"),
     ("otp_request_tamil", "சரி, OTP அனுப்புறேன்", "OTP எதுவும் வரலையே"),
 ])

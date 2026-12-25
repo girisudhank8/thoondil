@@ -12,7 +12,7 @@ from app.schemas.ledger import LedgerSlot
 ScamType = Literal["task_job", "investment", "digital_arrest", "loan_app", "kyc_utility",
                    "parcel_fee", "unknown"]
 ScamStage = Literal["contact", "pressure", "payment"]
-AlertKind = Literal["person_at_risk", "otp_request", "id_document", "remote_access", "video_call",
+AlertKind = Literal["marked_detail", "person_at_risk", "otp_request", "id_document", "remote_access", "video_call",
                     "identity_challenge", "new_contact", "payment_demand", "link", "threat"]
 PlanAction = Literal["hand_over", "deflect", "stay_in_character", "probe_contradiction", "ask",
                      "engage", "wrap_up"]
@@ -41,7 +41,16 @@ class TurnAnalysis(WireModel):
     contradictions: list[Contradiction] = []
 
 
+class MarkedDetailNote(WireModel):
+    """The invented detail that only this conversation is told (Module 2's ``decoys``)."""
+
+    text: str  # in English, for the officer
+    status: Literal["in_this_reply", "given_earlier"]
+
+
 class DraftInsight(TurnAnalysis):
     action: PlanAction
     objective: LedgerSlot | None = None
     reason: str
+    marked_detail: MarkedDetailNote | None = None
+    persona_conflicts: list[str] = []  # where the draft contradicts the persona's fixed card

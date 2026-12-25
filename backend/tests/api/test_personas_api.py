@@ -3,7 +3,7 @@ def test_list_personas(client):
     assert resp.status_code == 200
     ids = [p["id"] for p in resp.json()]
     assert ids[0] == "default" and set(ids) == {"default", "student", "homemaker", "retiree", "shopkeeper"}
-    assert all(p["label"] and p["sketch"] for p in resp.json())
+    assert all(p["label"] and p["sketch"] and p["facts"]["Name"] for p in resp.json())
 
 
 def test_engagement_shows_default_persona(client):

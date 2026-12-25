@@ -6,6 +6,7 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, TypedDict
 
+from app.modules.agent.languages import Language
 from app.modules.agent.personas import DEFAULT_PERSONA, persona_prompt
 
 if TYPE_CHECKING:
@@ -33,14 +34,12 @@ SLOT_PHRASES = {
 }
 
 
-Language = Literal["tamil", "tanglish", "english"]
-
 _TAMIL_RE = re.compile(r"[\u0B80-\u0BFF]")
 _WORD_RE = re.compile(r"[A-Za-z]{2,}")
 # Common Tamil words and verb endings written in English letters
 _TANGLISH_RE = re.compile(
     r"(?i)\b(?:naan|neenga|nee|unga\w*|enga\w*|enna|epdi|eppadi|evlo|evvalavu|yaaru?|inga|anga|inaikku|innaikk?u"
-    r"|naalaikku|endha|idhu|adhu|adha|vera|peru|ipp?o|dhaan|thaan|velai|kaasu|panam|illa(?:na)?|vendam|venum|seri|romba|konjam|sollu\w*|solli\w*"
+    r"|naalaikku|endha|kitta|kadai|idhu|adhu|adha|vera|peru|ipp?o|dhaan|thaan|velai|kaasu|panam|illa(?:na)?|vendam|venum|seri|romba|konjam|sollu\w*|solli\w*"
     r"|pann\w+|iru?kk?u\w*|irukk?\w+|kudu\w*|anupp?u\w*|vaanga|vaang\w+|poda|podunga|tharen|tharom|varum|mudiyum"
     r"|\w{3,}(?:unga|aanga|alam|alaam))\b")
 LANGUAGE_RULES: dict[Language, str] = {
@@ -107,9 +106,12 @@ def turn_hint(missing: Sequence[str] | None, plan: TurnPlan | None = None,
               language: Language | None = None) -> str | None:
     """The planner's guidance when it chose a move other than a question; otherwise
     a question about the first unknown slot."""
-    if plan is not None and plan.guidance:
-        return plan.guidance
-    return objectives_hint(missing or [], language)
+    hint = plan.guidance if plan is not None and plan.guidance else objectives_hint(missing or [], language)
+    if plan is not None and plan.detail:
+        aside = (f'Somewhere in this reply say, in these words: "{plan.detail}". It is invented and only explains '
+                 "why you are slow to answer. Still react to their message, in two short sentences at most.")
+        hint = f"{aside}\n{hint}" if hint else aside
+    return hint
 
 
 def build_messages(turns: Sequence[Turn], persona: str, hint: str | None = None) -> list[dict[str, str]]:

@@ -24,12 +24,14 @@ The running record of what is built, what is left and what is waiting on the tea
 | Victim personas (one per engagement, kept per conversation) | ✅ Done; checked in the browser; ⏳ only the default persona tested on a real model |
 | Agent reacts to `case.control` (cancel on stop, fresh draft on resume) | ✅ Done; checked in the browser |
 | Message analysis, question planner and officer alerts | ✅ Done with keyword rules; checked in the browser and with real Groq replies |
+| Persona cards (fixed invented facts) | ✅ Done; contradicting drafts are flagged; checked in the browser |
+| Marked details (decoys) and repeat alert | ✅ Done inside Module 2; planted 5 of 5 times by the real model; checked in the browser |
 | Reply-quality check (`eval`) | ✅ Groq passes 12/12 samples; ⏳ Qwen3 run on a teammate laptop |
 | Postgres integration tests (`pytest -m integration`) | ✅ Both pass |
 | Real-model end-to-end smoke test | ⏳ To do with Groq (the key is set on Sudhan's laptop) |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-313 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
+357 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -128,6 +130,14 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Known limits:** the checks are simple patterns, so passing does not prove a reply sounds natural. Tamil OTP replies are still stiff, and the payment question is often worded the same way. A Tamil speaker should review `EXAMPLE_QUESTIONS` and `LANGUAGE_RULES` in `prompts.py`.
 - `qwen/qwen3.8-27b` answered nothing when the suspect sent two messages in a row. They are now joined, but its Tanglish was poor, so the default model stays.
 
+### Persona cards and marked details (25 Dec 2026)
+- **Persona card:** every persona has a fixed invented name, age, home, work, family and phone, sent with every prompt and shown in the console for an officer who takes over. A draft that states another name, age or home town is flagged.
+- **Marked detail** (`decoys.py`, `RedisDecoyStore`): each chat gets one invented detail that no other chat is given, such as "my cousin's pickle shop near Karur bus stand". The agent mentions it from the third reply on, never beside a risky request. The officer sees it on the draft and can edit it out. It counts as given only once a sent reply contains it.
+- **Alert:** if another chat mentions both halves (town and trade; English, Tanglish or Tamil), its draft shows a critical alert naming the first chat. It is a lead, not proof. Simulated chats are only compared with simulated ones.
+- **"Are you a bot?":** repeated runs showed the model still denying it 2 times in 5. After rewording, 5 of 5 replies sidestep it, and a draft that answers it is flagged.
+- **Known limits:** 128 details, never reused, so chats after that get none. All follow one pattern ("my cousin's ... near ... bus stand"), which scammers comparing notes could spot. The alert appears only when the second chat gets a draft, and is not sent to Module 3 yet.
+- **Groq free limit:** 100 requests a day per model. Plan demo rehearsals around it. `openai/gpt-oss-20b` has its own allowance and also passed 12/12, with weaker Tanglish.
+
 ## Yet to do
 
 ### Groq (any laptop)
@@ -141,6 +151,9 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] End-to-end with Qwen3: simulate a Tanglish message. Check the draft is short, in the same language, has no links, and arrives in about 60 s or less. Then approve and check the `msg.outbound.request` entry.
 - [ ] Measure the draft time on CPU and GPU; decide `qwen3:8b` vs `qwen3:4b`.
 - [ ] From `backend/`, run `python -m app eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
+
+### Marked details: to agree with the team
+- [ ] Module 3 (Abi): should a repeated detail also become a `correlation.hit`, so it shows on the match page?
 
 ### Module 2 next steps (no team day-plan found yet, so this order is a proposal)
 - [ ] Tune the five persona prompts on real Tanglish and Tamil scam scripts (needs Qwen3: teammate laptop).
@@ -177,6 +190,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
+| 25 Dec 2026 | Persona cards, marked details and the repeat alert added. 357 tests pass. |
 | 25 Dec 2026 | First real replies from Groq; prompts tuned from 3/8 to 12/12 samples. 313 tests pass. |
 | 25 Dec 2026 | Message analysis, question planner and officer alerts added. 283 tests pass. |
 | 25 Dec 2026 | Groq drafter added. Postgres and Redis run in Docker on Sudhan's laptop for the first time; integration tests and a live check pass. 234 tests pass. `main` made the default branch on GitHub. |
