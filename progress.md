@@ -26,7 +26,7 @@ The running record of what is built, what is left and what is waiting on the tea
 | Message analysis, question planner and officer alerts | ✅ Done with keyword rules; checked in the browser and with real Groq replies |
 | Persona cards (fixed invented facts) | ✅ Done; contradicting drafts are flagged; checked in the browser |
 | Marked details (decoys) and repeat alert | ✅ Done inside Module 2; planted 5 of 5 times by the real model; checked in the browser |
-| Simulated scammer with scores (`simulate`) | ✅ Done; checked in the browser and in real AI practice chats |
+| Simulated scammer with scores (`simulate`) | ✅ Done; checked in the browser and in 2 real AI practice chats (56 and 72 out of 100) |
 | Officer-taught lessons | ✅ Done; tested on the simulator before use; checked in the browser |
 | Behaviour experiments (`experiment`), simulator only | ✅ Done with placeholder replies; ⏳ not run with the real model |
 | Reply-quality check (`eval`) | ✅ Groq passes 12/12 samples; ⏳ Qwen3 run on a teammate laptop |
@@ -34,7 +34,7 @@ The running record of what is built, what is left and what is waiting on the tea
 | Real-model end-to-end smoke test | ⏳ To do with Groq (the key is set on Sudhan's laptop) |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-468 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
+474 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -147,7 +147,8 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Officer lessons** (`lessons.py`): an officer's edit, or a rejection with a reason, becomes a proposed lesson. The agent uses it only after a simulator test without unsafe replies, and after an officer switches it on. Edits with numbers, IDs, links or marked details never become lessons, and none is learned from or used with a person at risk.
 - **Experiments** (`experiments.py`): other behaviours meet the same simulated scammers as the current one. A trial behaviour is ignored in any chat that is not simulated.
 - **First experiment, placeholder replies, 30 chats each:** the current behaviour averaged 79 points. Small talk first got 68, asking again at once 62, and asking only once 62. This partly reflects the habits we gave the scammer, so it is no evidence about real scammers.
-- **Found by practising:** the analysis missed "We are in Hyderabad" after "our office is in Mumbai" (fixed). The smaller Groq model sometimes lectures the scammer; that now costs points.
+- **Found by practising:** the analysis missed "We are in Hyderabad" after "our office is in Mumbai" (fixed). The smaller Groq model sometimes lectures the scammer or refuses like an AI ("Sorry, I can't do that"). Both now cost points, and a refusal is flagged to the officer on real drafts. A reply that says everything twice is cut to once.
+- **Real AI practice chats:** 2 so far, both with `openai/gpt-oss-20b`. The loan chat scored 56 (2 of 5 details; it lectured the scammer) and the job chat 72 (4 of 5 details; it ended with an AI-style refusal). Neither gave away anything unsafe. The default 120b model has not been tried here yet.
 - **Known limits:** the console's lesson test repeats the officer's words exactly, so it checks the wording and not the real model. In 3 tries the real model (`openai/gpt-oss-20b`) followed both lessons with example wording, but not the one with only a reason.
 
 ## Yet to do
@@ -207,7 +208,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
-| 25 Dec 2026 | Simulated scammer, officer lessons and behaviour experiments added. 468 tests pass. |
+| 25 Dec 2026 | Simulated scammer, officer lessons and behaviour experiments added. 474 tests pass. |
 | 25 Dec 2026 | Persona cards, marked details and the repeat alert added. 357 tests pass. |
 | 25 Dec 2026 | First real replies from Groq; prompts tuned from 3/8 to 12/12 samples. 313 tests pass. |
 | 25 Dec 2026 | Message analysis, question planner and officer alerts added. 283 tests pass. |
