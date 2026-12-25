@@ -10,6 +10,7 @@ from app.modules.agent.languages import Language
 from app.modules.agent.personas import DEFAULT_PERSONA, persona_prompt
 
 if TYPE_CHECKING:
+    from app.modules.agent.lessons import Lesson
     from app.modules.agent.planner import TurnPlan
 
 
@@ -39,7 +40,7 @@ _WORD_RE = re.compile(r"[A-Za-z]{2,}")
 # Common Tamil words and verb endings written in English letters
 _TANGLISH_RE = re.compile(
     r"(?i)\b(?:naan|neenga|nee|unga\w*|enga\w*|enna|epdi|eppadi|evlo|evvalavu|yaaru?|inga|anga|inaikku|innaikk?u"
-    r"|naalaikku|endha|kitta|kadai|idhu|adhu|adha|vera|peru|ipp?o|dhaan|thaan|velai|kaasu|panam|illa(?:na)?|vendam|venum|seri|romba|konjam|sollu\w*|solli\w*"
+    r"|naalaikku|endha|kitta|kadai|idhu|adhu|adha|vera|peru|ipp?o|dhaan|thaan|velai|kaasu|panam|illa(?:na)?|vendam|venum\w*|seri|romba|konjam|sollu\w*|solli\w*"
     r"|pann\w+|iru?kk?u\w*|irukk?\w+|kudu\w*|anupp?u\w*|vaanga|vaang\w+|poda|podunga|tharen|tharom|varum|mudiyum"
     r"|\w{3,}(?:unga|aanga|alam|alaam))\b")
 LANGUAGE_RULES: dict[Language, str] = {
@@ -102,11 +103,23 @@ def objectives_hint(missing: Sequence[str], language: Language | None = None) ->
     return f'{hint}. Use one of these questions almost word for word: "{first}" or "{second}".'
 
 
+def _lesson_line(lesson: Lesson) -> str:
+    line = f'- The officer wrote: "{lesson.better}"' if lesson.better else f'- Rejected: "{lesson.draft}"'
+    return line + (f" Reason: {lesson.note}" if lesson.note else "")
+
+
 def turn_hint(missing: Sequence[str] | None, plan: TurnPlan | None = None,
               language: Language | None = None) -> str | None:
     """The planner's guidance when it chose a move other than a question; otherwise
     a question about the first unknown slot."""
-    hint = plan.guidance if plan is not None and plan.guidance else objectives_hint(missing or [], language)
+    lessons = plan.lessons if plan is not None else ()
+    if plan is not None and plan.guidance:
+        hint = plan.guidance
+    else:  # an officer's own wording replaces the example questions
+        hint = objectives_hint(missing or [], None if any(x.better for x in lessons) else language)
+    if lessons:
+        hint = "\n".join([hint] * bool(hint) + ["An officer corrected earlier replies like this one. Write the way the "
+                         "officer does, adapted to this chat:", *map(_lesson_line, lessons)])
     if plan is not None and plan.detail:
         aside = (f'Somewhere in this reply say, in these words: "{plan.detail}". It is invented and only explains '
                  "why you are slow to answer. Still react to their message, in two short sentences at most.")

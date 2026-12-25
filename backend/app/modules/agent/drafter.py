@@ -72,6 +72,9 @@ class StubDrafter:
         return f"{plan.detail}. {text}" if plan is not None and plan.detail else text
 
     def _reply(self, turns: Sequence[Turn], missing: Sequence[str] | None, plan: TurnPlan | None) -> str:
+        taught = next((x.better for x in plan.lessons if x.better), None) if plan is not None else None
+        if taught:
+            return taught
         n = sum(1 for t in turns if t["role"] == "suspect")
         if missing is None:
             return STUB_REPLIES[(n - 1) % len(STUB_REPLIES)]
@@ -195,9 +198,12 @@ class GroqDrafter:
     def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
               persona: str | None = None, plan: TurnPlan | None = None) -> str:
         system = persona_prompt(persona) if persona else self._persona
+        return self.complete(build_messages(turns, system, turn_hint(missing, plan, reply_language(turns))))
+
+    def complete(self, messages: list[dict[str, str]]) -> str:
         data = self._request("POST", "/chat/completions", {
             "model": self.model_name,
-            "messages": build_messages(turns, system, turn_hint(missing, plan, reply_language(turns))),
+            "messages": messages,
             "temperature": 0.7,
             "max_completion_tokens": 1024,  # includes the hidden reasoning
             **_groq_reasoning(self.model_name),

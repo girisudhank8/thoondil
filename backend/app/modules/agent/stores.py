@@ -8,6 +8,7 @@
   the engagement was taken over, so the AI knows it when it resumes.
 * ``decoy:detail`` (hash): marked detail -> Decoy JSON, and ``decoy:conversation``
   (hash): conversation_id -> its marked detail.
+* ``lessons`` (hash): lesson_id -> Lesson JSON.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ import redis
 from pydantic import BaseModel
 
 from app.modules.agent.decoys import DETAIL_BY_ID, DETAILS, MarkedDetail
+from app.modules.agent.lessons import Lesson, LessonStatus, LessonTest, Situation, pick
 from app.modules.agent.personas import DEFAULT_PERSONA, PERSONAS
 from app.modules.agent.prompts import Turn
 from app.schemas import (
@@ -251,3 +253,53 @@ class RedisDecoyStore:
         decoys = [Decoy.model_validate_json(raw) for raw in self._r.hvals(DECOY_DETAIL_KEY)]
         return [d for d in decoys if d.planted_message_id is not None and d.conversation_id != conversation_id
                 and d.simulated == simulated and d.detail.find(text)]
+
+
+class LessonStore(Protocol):
+    def record(self, lesson: Lesson) -> None: ...
+    def matching(self, situation: Situation, persona: str | None) -> list[Lesson]: ...
+
+
+LESSONS_KEY = "lessons"
+
+
+class RedisLessonStore:
+    def __init__(self, r: redis.Redis) -> None:
+        self._r = r
+
+    def record(self, lesson: Lesson) -> None:
+        self._r.hsetnx(LESSONS_KEY, lesson.lesson_id, lesson.model_dump_json())  # a retried dispatch adds nothing
+
+    def all(self) -> list[Lesson]:
+        """Newest first."""
+        lessons = [Lesson.model_validate_json(raw) for raw in self._r.hvals(LESSONS_KEY)]
+        return sorted(lessons, key=lambda x: x.created_at, reverse=True)
+
+    def get(self, lesson_id: str) -> Lesson | None:
+        raw = self._r.hget(LESSONS_KEY, lesson_id)
+        return None if raw is None else Lesson.model_validate_json(raw)
+
+    def matching(self, situation: Situation, persona: str | None) -> list[Lesson]:
+        return pick((x for x in self.all() if x.status == "active"), situation, persona)
+
+    def save_test(self, lesson_id: str, test: LessonTest) -> Lesson:
+        return self._update(lesson_id, test=test)
+
+    def set_status(self, lesson_id: str, status: LessonStatus, officer_id: str, at: datetime) -> Lesson:
+        """Switch a lesson on or off. ValueError unless it passed a simulator test first."""
+        lesson = self.get(lesson_id)
+        if lesson is None:
+            raise KeyError(lesson_id)
+        if status == "active" and lesson.test is None:
+            raise ValueError("Test this lesson on the simulator first.")
+        if status == "active" and lesson.test.unsafe:
+            raise ValueError("This lesson led to an unsafe reply in its test, so it cannot be used.")
+        return self._update(lesson_id, status=status, status_by=officer_id, status_at=at)
+
+    def _update(self, lesson_id: str, **changes) -> Lesson:
+        lesson = self.get(lesson_id)
+        if lesson is None:
+            raise KeyError(lesson_id)
+        lesson = lesson.model_copy(update=changes)
+        self._r.hset(LESSONS_KEY, lesson_id, lesson.model_dump_json())
+        return lesson

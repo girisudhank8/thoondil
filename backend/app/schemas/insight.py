@@ -53,4 +53,5 @@ class DraftInsight(TurnAnalysis):
     objective: LedgerSlot | None = None
     reason: str
     marked_detail: MarkedDetailNote | None = None
+    lessons_used: list[str] = []  # officer lessons this reply follows
     persona_conflicts: list[str] = []  # where the draft contradicts the persona's fixed card

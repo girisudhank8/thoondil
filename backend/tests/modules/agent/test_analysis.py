@@ -96,3 +96,19 @@ def test_two_claimed_locations_are_a_possible_contradiction():
 ])
 def test_same_or_unclaimed_places_are_not_contradictions(texts):
     assert analyze(turns(*texts)).contradictions == []
+
+
+@pytest.mark.parametrize("first, second", [
+    ("Our head office is in Mumbai", "We are in Hyderabad only."),
+    ("Chennai office la irundhu pesuren", "Naanga Coimbatore la dhaan irukom."),
+])
+def test_place_claims_without_the_word_office(first, second):
+    turns = [{"role": "suspect", "text": t, "message_id": t} for t in (first, second)]
+    [c] = analyze(turns).contradictions
+    assert (c.earlier in first) and (c.latest in second)
+
+
+def test_talking_about_a_city_is_not_a_place_claim():
+    turns = [{"role": "suspect", "text": t, "message_id": t}
+             for t in ("Our office is in Mumbai", "We have members in Hyderabad", "Are you in Chennai?")]
+    assert analyze(turns).contradictions == []

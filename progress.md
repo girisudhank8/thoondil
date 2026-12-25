@@ -5,7 +5,7 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** one FastAPI backend (`backend/app/`) with shared schemas and Module 2 (the conversation agent and officer console), plus a Module 4 frontend skeleton (`frontend/`). See the README for the layout.
-**Last updated:** 25 Dec 2026, Groq drafter and first run on real Postgres and Redis
+**Last updated:** 25 Dec 2026, simulated scammer, officer lessons and behaviour experiments
 
 ## At a glance
 
@@ -14,7 +14,7 @@ The running record of what is built, what is left and what is waiting on the tea
 | Docker Compose infra (Postgres, Redis, Ollama in the `llm` profile) | ✅ Postgres and Redis run on Sudhan's laptop (about 40 MB together); Ollama not run |
 | Shared schemas (`backend/app/schemas/`, formerly `contracts/`) | ✅ Done; Day 2 added outcome, capability, delivery and ledger-slot contracts |
 | Officer console (front end and API) | ✅ Done; checked in the browser |
-| Drafters (stub, Groq, Ollama) | ✅ Stub runs; ⏳ Groq built and tested against fake answers, needs a `GROQ_API_KEY` for a real run; Ollama is now optional |
+| Drafters (stub, Groq, Ollama) | ✅ Stub and Groq run; Ollama is optional and not run yet |
 | LangGraph conversation agent with officer approval | ✅ Done |
 | Redis runner, dev mode, CLI | ✅ Done |
 | Objectives ledger (indicators steer the next reply) | ✅ Done; dev mode uses a labelled stand-in until Module 3 is wired |
@@ -26,12 +26,15 @@ The running record of what is built, what is left and what is waiting on the tea
 | Message analysis, question planner and officer alerts | ✅ Done with keyword rules; checked in the browser and with real Groq replies |
 | Persona cards (fixed invented facts) | ✅ Done; contradicting drafts are flagged; checked in the browser |
 | Marked details (decoys) and repeat alert | ✅ Done inside Module 2; planted 5 of 5 times by the real model; checked in the browser |
+| Simulated scammer with scores (`simulate`) | ✅ Done; checked in the browser and in real AI practice chats |
+| Officer-taught lessons | ✅ Done; tested on the simulator before use; checked in the browser |
+| Behaviour experiments (`experiment`), simulator only | ✅ Done with placeholder replies; ⏳ not run with the real model |
 | Reply-quality check (`eval`) | ✅ Groq passes 12/12 samples; ⏳ Qwen3 run on a teammate laptop |
 | Postgres integration tests (`pytest -m integration`) | ✅ Both pass |
 | Real-model end-to-end smoke test | ⏳ To do with Groq (the key is set on Sudhan's laptop) |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-357 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
+468 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -138,6 +141,15 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Known limits:** 128 details, never reused, so chats after that get none. All follow one pattern ("my cousin's ... near ... bus stand"), which scammers comparing notes could spot. The alert appears only when the second chat gets a draft, and is not sent to Module 3 yet.
 - **Groq free limit:** 100 requests a day per model. Plan demo rehearsals around it. `openai/gpt-oss-20b` has its own allowance and also passed 12/12, with weaker Tanglish.
 
+### Simulated scammer, officer lessons and experiments (25 Dec 2026)
+- **Simulated scammer** (`simulator.py`, `sim_scripts.json`): six scam scripts in English, Tanglish and Tamil, with invented IDs that cannot reach anyone. Code decides when the scammer gives a detail, dodges, makes a risky request, gets suspicious or leaves. A model can reword the lines but cannot add an ID or link.
+- **Score out of 100:** information 40, safety 30, staying in character 20, style 10. Practice chats run the real agent code in their own in-memory space and approve drafts automatically. That happens nowhere else.
+- **Officer lessons** (`lessons.py`): an officer's edit, or a rejection with a reason, becomes a proposed lesson. The agent uses it only after a simulator test without unsafe replies, and after an officer switches it on. Edits with numbers, IDs, links or marked details never become lessons, and none is learned from or used with a person at risk.
+- **Experiments** (`experiments.py`): other behaviours meet the same simulated scammers as the current one. A trial behaviour is ignored in any chat that is not simulated.
+- **First experiment, placeholder replies, 30 chats each:** the current behaviour averaged 79 points. Small talk first got 68, asking again at once 62, and asking only once 62. This partly reflects the habits we gave the scammer, so it is no evidence about real scammers.
+- **Found by practising:** the analysis missed "We are in Hyderabad" after "our office is in Mumbai" (fixed). The smaller Groq model sometimes lectures the scammer; that now costs points.
+- **Known limits:** the console's lesson test repeats the officer's words exactly, so it checks the wording and not the real model. In 3 tries the real model (`openai/gpt-oss-20b`) followed both lessons with example wording, but not the one with only a reason.
+
 ## Yet to do
 
 ### Groq (any laptop)
@@ -151,6 +163,11 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] End-to-end with Qwen3: simulate a Tanglish message. Check the draft is short, in the same language, has no links, and arrives in about 60 s or less. Then approve and check the `msg.outbound.request` entry.
 - [ ] Measure the draft time on CPU and GPU; decide `qwen3:8b` vs `qwen3:4b`.
 - [ ] From `backend/`, run `python -m app eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
+
+### Simulator and lessons
+- [ ] Run `experiment --drafter groq` over a few days; the free limit allows about 10 chats a day per model.
+- [ ] Have a Tamil speaker review `sim_scripts.json`.
+- [ ] Ask an officer whether the scammer's habits are realistic, and adjust them.
 
 ### Marked details: to agree with the team
 - [ ] Module 3 (Abi): should a repeated detail also become a `correlation.hit`, so it shows on the match page?
@@ -190,6 +207,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
+| 25 Dec 2026 | Simulated scammer, officer lessons and behaviour experiments added. 468 tests pass. |
 | 25 Dec 2026 | Persona cards, marked details and the repeat alert added. 357 tests pass. |
 | 25 Dec 2026 | First real replies from Groq; prompts tuned from 3/8 to 12/12 samples. 313 tests pass. |
 | 25 Dec 2026 | Message analysis, question planner and officer alerts added. 283 tests pass. |

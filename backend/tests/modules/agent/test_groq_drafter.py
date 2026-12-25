@@ -135,3 +135,14 @@ def test_settings_select_groq(monkeypatch):
     drafter = make_drafter(settings)
     assert isinstance(drafter, GroqDrafter) and drafter.model_name == MODEL
     assert build_parser().parse_args(["eval", "--drafter", "groq"]).drafter == "groq"
+
+
+def test_complete_sends_plain_messages_for_the_simulated_scammer():
+    seen = {}
+
+    def handler(request):
+        seen.update(json.loads(request.content))
+        return reply("Seri sis")
+
+    messages = [{"role": "system", "content": "Reword"}, {"role": "user", "content": "line"}]
+    assert groq(handler).complete(messages) == "Seri sis" and seen["messages"] == messages

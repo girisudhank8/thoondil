@@ -54,6 +54,20 @@ Reply-quality check with the stub (the Tamil-script scenarios fail `script_match
 ..\.venv\Scripts\python -m app eval --drafter stub
 ```
 
+Practice against a simulated scammer. Each chat gets a score out of 100, and `experiment` compares agent behaviours on the same scammers. Both run in memory with placeholder replies, so they are free:
+
+```powershell
+..\.venv\Scripts\python -m app simulate --out practice.md
+```
+
+```powershell
+..\.venv\Scripts\python -m app experiment --out experiment.md
+```
+
+Add `--drafter groq` for real AI replies, and `--scammer model` to let Groq word the scammer's lines too. A run stops after 40 model requests unless you change `--max-requests`. The scammer's habits are our own assumptions, so scores compare versions of the agent; they do not prove how real scammers behave.
+
+In the console, **Practice chat** runs one such chat. **Officer lessons** lists what the agent could learn from your edits, and from rejections with a reason. Test a lesson, then click **Use**.
+
 Tests (Docker-backed `integration` tests are skipped by default):
 
 ```powershell

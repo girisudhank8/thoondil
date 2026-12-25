@@ -7,6 +7,8 @@
   seed-engagement   create or update an engagement row (Postgres)
   set-state         move an engagement to a new state (Postgres, transition-checked)
   eval              reply-quality check on fixed scam openers (stub, groq or ollama)
+  simulate          practice chats against a simulated scammer, with scores
+  experiment        compare agent behaviours on the same simulated scammers
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import argparse
 import logging
 import sys
 import threading
+from pathlib import Path
 
 from fastapi import FastAPI
 from langgraph.checkpoint.memory import InMemorySaver
@@ -33,6 +36,7 @@ from app.modules.agent.stores import (
     RedisConversationIndex,
     RedisDecoyStore,
     RedisLedgerStore,
+    RedisLessonStore,
     RedisManualTurnStore,
     RedisPersonaStore,
 )
@@ -61,6 +65,7 @@ def build_dev(seed: bool = True) -> tuple[FastAPI, Runner, Runner]:
         manual=manual,
         personas=RedisPersonaStore(app.state.redis),
         decoys=RedisDecoyStore(app.state.redis),
+        lessons=RedisLessonStore(app.state.redis),
     )
     service = ConversationService(build_graph(deps, InMemorySaver()), publisher, ledger=ledger,
                                   capabilities=capabilities, manual=manual,
@@ -121,6 +126,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         manual=manual,
         personas=RedisPersonaStore(r),
         decoys=RedisDecoyStore(r),
+        lessons=RedisLessonStore(r),
     )
     with PostgresSaver.from_conn_string(settings.database_url) as saver:
         saver.setup()
@@ -170,8 +176,6 @@ def cmd_set_state(args: argparse.Namespace) -> int:
 
 
 def cmd_eval(args: argparse.Namespace) -> int:
-    from pathlib import Path
-
     from app.modules.agent.evals import load_scenarios, render_report, run_eval
 
     drafter = make_drafter(Settings(drafter=args.drafter))
@@ -180,12 +184,63 @@ def cmd_eval(args: argparse.Namespace) -> int:
     except DrafterError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    report = render_report(run_eval(drafter, load_scenarios()), drafter.model_name)
-    if args.out:
-        Path(args.out).write_text(report, encoding="utf-8")
-        print(f"wrote {args.out}")
+    _write(render_report(run_eval(drafter, load_scenarios()), drafter.model_name), args.out)
+    return 0
+
+
+def _write(report: str, out: str | None) -> None:
+    if out:
+        Path(out).write_text(report, encoding="utf-8")
+        print(f"wrote {out}")
     else:
         print(report)
+
+
+def _practice_setup(args: argparse.Namespace):
+    """(jobs, drafter, scammer's model call or None). Every model request of the run
+    counts against ``--max-requests``."""
+    from app.modules.agent.simulator import LimitedDrafter, load_scripts
+
+    scripts = load_scripts()
+    chosen = scripts.values() if args.script == "all" else [scripts[args.script]]
+    jobs = [(s, seed) for seed in range(args.seeds) for s in chosen]
+    settings = Settings(drafter=args.drafter)
+    drafter = make_drafter(settings)
+    drafter.check_ready()
+    if args.drafter == "stub" and args.scammer == "scripted":
+        return jobs, drafter, None
+    limited = LimitedDrafter(drafter, args.max_requests)
+    if args.scammer == "scripted":
+        return jobs, limited, None
+    # Another model than the agent's: on Groq each model has its own daily allowance.
+    scammer = make_drafter(settings.model_copy(update={"drafter": "groq", "groq_model": args.scammer_model}))
+    scammer.check_ready()
+    return jobs, limited, limited.guard(scammer.complete)
+
+
+def cmd_simulate(args: argparse.Namespace) -> int:
+    from app.modules.agent.simulator import render_report, run_chats
+
+    try:
+        jobs, drafter, chat = _practice_setup(args)
+    except DrafterError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    _write(render_report(*run_chats(jobs, drafter, chat=chat, persona=args.persona)), args.out)
+    return 0
+
+
+def cmd_experiment(args: argparse.Namespace) -> int:
+    from app.modules.agent.experiments import BEHAVIOURS, render_experiment, run_experiment
+    from app.modules.agent.planner import CURRENT
+
+    try:
+        jobs, drafter, chat = _practice_setup(args)
+    except DrafterError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    behaviours = [CURRENT, *(BEHAVIOURS[name] for name in args.behaviours if name != CURRENT.name)]
+    _write(render_experiment(*run_experiment(behaviours, jobs, drafter, chat=chat)), args.out)
     return 0
 
 
@@ -221,6 +276,28 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--drafter", choices=["stub", "groq", "ollama"], default="stub")
     p.add_argument("--out", help="write the markdown report here instead of printing it")
     p.set_defaults(func=cmd_eval)
+
+    from app.modules.agent.experiments import BEHAVIOURS
+    from app.modules.agent.personas import DEFAULT_PERSONA, PERSONAS
+    from app.modules.agent.simulator import load_scripts
+
+    trials = [name for name in BEHAVIOURS if name != "current"]
+    for name, func, seeds, text in (("simulate", cmd_simulate, 1, "practice chats with scores"),
+                                    ("experiment", cmd_experiment, 5, "compare agent behaviours")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--drafter", choices=["stub", "groq", "ollama"], default="stub")
+        p.add_argument("--scammer", choices=["scripted", "model"], default="scripted",
+                       help="model: Groq rewords the scammer's lines")
+        p.add_argument("--scammer-model", default="openai/gpt-oss-20b")
+        p.add_argument("--script", choices=["all", *load_scripts()], default="all")
+        p.add_argument("--seeds", type=int, default=seeds, help="different scammers per script")
+        p.add_argument("--max-requests", type=int, default=40, help="stop after this many model requests")
+        p.add_argument("--out", help="write the markdown report here instead of printing it")
+        p.set_defaults(func=func)
+        if name == "simulate":
+            p.add_argument("--persona", choices=list(PERSONAS), default=DEFAULT_PERSONA)
+        else:
+            p.add_argument("--behaviours", nargs="+", choices=trials, default=trials)
     return parser
 
 

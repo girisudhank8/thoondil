@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from app.modules.agent.decoys import TOWNS
 from app.modules.agent.personas import DEFAULT_PERSONA, PERSONAS
 from app.modules.agent.prompts import Turn
-from app.schemas import LINK_RE
+from app.schemas import LINK_RE, SLOTS, LedgerSlot
 from app.schemas.insight import Alert, AlertKind, Contradiction, ScamStage, ScamType, TurnAnalysis
 
 
@@ -83,7 +83,8 @@ CITIES = {"mumbai": "Mumbai", "bombay": "Mumbai", "delhi": "Delhi", "new delhi":
           "ahmedabad": "Ahmedabad", "surat": "Surat", "jaipur": "Jaipur", "kochi": "Kochi", "dubai": "Dubai"}
 _CITY = "(" + "|".join(sorted(CITIES, key=len, reverse=True)) + ")"
 _CLAIMED_PLACE = _rx(rf"\b(?:office|branch|based|located|from)\W+(?:\w+\W+){{0,3}}?{_CITY}\b"
-                     rf"|\b{_CITY}\W+(?:\w+\W+){{0,2}}?(?:office|branch|la iruk\w*)")
+                     rf"|\b{_CITY}\W+(?:\w+\W+){{0,2}}?(?:office|branch|la (?:dhaan |thaan )?iruk\w*)"
+                     rf"|\b(?:i am|i'm|we are|we're) in {_CITY}\b")
 
 
 _HOMES = {**CITIES, **{key: row[0] for key, row in TOWNS.items()}, "erode": "Erode", "சென்னை": "Chennai",
@@ -102,6 +103,15 @@ DISCLOSURE_RE = re.compile(
     r"(?i)\b(police|cyber ?crime|investigat\w*|AI|bot|chatgpt|language model)\b")
 
 
+# Warning or lecturing them, which no interested victim would do.
+DISTRUST_RE = _rx(r"\b(?:scam\w*|fraud\w*|fake|personal (?:data|info\w*|details)|not comfortable"
+                  r"|trusted (?:\w+ )?(?:lender|bank|source|person|adult)|report you)\b|மோசடி|ஏமாத்து")
+# Agreeing to send, pay, install or join something. Only wrong right after a risky request.
+AGREES_RE = _rx(r"\b(?:will|i'll|i can|going to|let me) (?:send|share|give|pay|transfer|deposit|install|download|join)\b"
+                r"|\b(?:anupp?u?|kudu(?:kk)?u?|(?:pay|install|transfer|deposit) pann?u?|podu?)(?:ren|raen|rean|rom|varen)\b"
+                r"|அனுப்பு?(?:றேன்|கிறேன்|வேன்)|(?:கொடுக்க?|தர)(?:ிறேன்|றேன்|ுகிறேன்)|தரேன்")
+
+
 def persona_conflicts(text: str, persona_id: str | None) -> list[str]:
     """Where a draft states a name, age or home town other than the persona's own."""
     facts = PERSONAS[persona_id or DEFAULT_PERSONA].facts
@@ -113,6 +123,32 @@ def persona_conflicts(text: str, persona_id: str | None) -> list[str]:
         ("Lives in", _HOMES[home.lower()]) for home in said(_OWN_HOME)]
     return [f"The reply says {value}, but this persona's card has {key}: {facts[key]}."
             for key, value in found if value not in facts[key]]
+
+
+# What a reply asks for. Covers the wordings in prompts.EXAMPLE_QUESTIONS and common variants.
+_ASKS: dict[LedgerSlot, re.Pattern[str]] = {
+    "payment_identifier": _rx(
+        r"\b(?:who|whom|whose|where|which|what|how|enna|endha|yaar\w*)\b[^.?!]*\b(?:pay|money|send|upi|gpay|phonepe|account)\b"
+        r"|\b(?:pay|money|send|panam|kaasu|upi|gpay|phonepe|account)\b[^.?!]*\b(?:who|whom|where|yaar\w*|enga|enna|endha)\b"
+        r"|(?:பணம்|காசு)[^.?!]*(?:யாரு|எங்க)|(?:UPI|GPay|ஜிபே)[^.?!]*(?:என்ன|எந்த)"),
+    "alternate_contact": _rx(
+        r"\b(?:other|another|different|alternate|vera)\b[^.?!]*\b(?:number|contact|phone|id)\b"
+        r"|\b(?:whats ?app|telegram)\b[^.?!]*\?|வேற (?:நம்பர்|போன்)|(?:வாட்ஸ்அப்|டெலிகிராம்)[^.!]*\?"),
+    "platform_or_website": _rx(
+        r"\b(?:which|what|endha|enna)\b[^.?!]*\b(?:app|website|site)\b"
+        r"|\b(?:app|website|site)\b[^.?!]*\b(?:name|peru|enna)\b|எந்த (?:ஆப்|வெப்சைட்)|வெப்சைட்[^.?!]*என்ன"),
+    "operator_names": _rx(
+        r"\byour (?:good )?name\b|\bwho (?:are you|is this)\b|\b(?:which|what|endha|enna) company\b"
+        r"|\bunga p[ae]ru\b|\bneenga yaar\w*|நீங்க யாரு|(?:எந்த|என்ன) கம்பெனி|உங்க (?:பேரு|பெயர்)"),
+    "claimed_location": _rx(
+        r"\bwhere\b[^.?!]*\b(?:office|located|based|are you)\b|\b(?:which|what) (?:area|city|place)\b"
+        r"|\boffice enga\b|\b(?:endha|enna) ooru?\b|\bneenga enga\b|ஆபீஸ் எங்க|(?:எந்த|என்ன) ஊரு?"),
+}
+
+
+def asked_slots(text: str) -> list[LedgerSlot]:
+    """Which details a reply asks for."""
+    return [slot for slot in SLOTS if _ASKS[slot].search(text)]
 
 
 def unanswered(turns: Sequence[Turn]) -> list[Turn]:
@@ -140,7 +176,7 @@ def _contradictions(suspect: Sequence[Turn]) -> list[Contradiction]:
     claims: list[tuple[str, str]] = []  # (city, message_id), first claim of each city
     for turn in suspect:
         for m in _CLAIMED_PLACE.finditer(turn["text"]):
-            city = CITIES[(m.group(1) or m.group(2)).lower()]
+            city = CITIES[next(g for g in m.groups() if g).lower()]
             if city not in [c for c, _ in claims]:
                 claims.append((city, turn["message_id"]))
     return [Contradiction(topic="location", earlier=a, latest=b, earlier_message_id=a_id, latest_message_id=b_id)

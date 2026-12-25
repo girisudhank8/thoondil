@@ -2,8 +2,8 @@
 unknown, what was just said and what was already asked; the drafter only words it.
 
 Risky requests come first, then a contradiction, then the next useful question.
-A question is not repeated within ``COOLDOWN_TURNS`` suspect messages, nor asked
-more than ``MAX_ASKS`` times.
+A question is not repeated within ``cooldown_turns`` suspect messages, nor asked
+more than ``max_asks`` times (see ``Behaviour``).
 """
 
 from __future__ import annotations
@@ -12,12 +12,24 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.modules.agent.analysis import analyze
+from app.modules.agent.lessons import Lesson
 from app.modules.agent.prompts import Turn
 from app.schemas import SLOTS, LedgerSlot
 from app.schemas.insight import AlertKind, DraftInsight, PlanAction, ScamType, TurnAnalysis
 
-COOLDOWN_TURNS = 3
-MAX_ASKS = 2
+
+@dataclass(frozen=True)
+class Behaviour:
+    """How eagerly the agent asks. Real chats always use ``CURRENT``; the others are for
+    experiments on the simulator."""
+
+    name: str
+    cooldown_turns: int = 3
+    max_asks: int = 2
+    warm_up_turns: int = 0  # suspect messages answered without a question at the start
+
+
+CURRENT = Behaviour("current")
 
 # Which question fits each scam best, in order. The payment question is moved to
 # the front once they ask for money, and to the back before that.
@@ -55,11 +67,12 @@ class TurnPlan:
     missing: list[LedgerSlot] = field(default_factory=list)  # objective first
     guidance: str | None = None  # added to the prompt when the move is not a question
     probe: str | None = None  # which contradiction this reply raises
+    lessons: tuple[Lesson, ...] = ()  # how officers improved replies in this situation
     detail: str | None = None  # sentence carrying the marked detail, in the reply's language
 
 
 def plan(analysis: TurnAnalysis, missing: Sequence[LedgerSlot], asked: Sequence[tuple[LedgerSlot, int]],
-         probed: Sequence[str], turn: int) -> TurnPlan:
+         probed: Sequence[str], turn: int, behaviour: Behaviour = CURRENT) -> TurnPlan:
     """``asked``: (slot, suspect-message count when it was sent), one per question sent."""
     kinds = [a.kind for a in analysis.alerts]
     if "person_at_risk" in kinds:
@@ -90,12 +103,15 @@ def plan(analysis: TurnAnalysis, missing: Sequence[LedgerSlot], asked: Sequence[
                         guidance="Keep the reply short and friendly. Ask nothing new.")
     label, order = PLAYBOOKS[analysis.scam_type]
     money = analysis.stage == "payment"
+    if turn <= behaviour.warm_up_turns and not money:
+        return TurnPlan("engage", "This behaviour starts with small talk before any question.",
+                        guidance="Keep them talking with a short, natural reaction. Ask no question yet.")
     payment_rank = -1 if money else len(order)
     ranked = sorted(missing, key=lambda s: payment_rank if s == "payment_identifier" else order.index(s))
     if "new_contact" in kinds:  # just given; the profiling module may not have recorded it yet
         ranked = [s for s in ranked if s != "alternate_contact"]
-    ready = [s for s in ranked if sum(a == s for a, _ in asked) < MAX_ASKS
-             and all(turn - t >= COOLDOWN_TURNS for a, t in asked if a == s)]
+    ready = [s for s in ranked if sum(a == s for a, _ in asked) < behaviour.max_asks
+             and all(turn - t >= behaviour.cooldown_turns for a, t in asked if a == s)]
     if not ready:
         return TurnPlan("engage", "The open questions were asked recently, so the reply only keeps them talking.",
                         guidance="Keep them talking with a short, natural reaction. Do not repeat an earlier question.")
@@ -108,7 +124,7 @@ def plan(analysis: TurnAnalysis, missing: Sequence[LedgerSlot], asked: Sequence[
 
 
 def plan_turn(turns: Sequence[Turn], missing: Sequence[LedgerSlot], asked: Sequence[tuple[LedgerSlot, int]] = (),
-              probed: Sequence[str] = ()) -> tuple[DraftInsight, TurnPlan]:
+              probed: Sequence[str] = (), *, behaviour: Behaviour = CURRENT) -> tuple[DraftInsight, TurnPlan]:
     analysis = analyze(turns)
-    p = plan(analysis, missing, asked, probed, sum(t["role"] == "suspect" for t in turns))
+    p = plan(analysis, missing, asked, probed, sum(t["role"] == "suspect" for t in turns), behaviour)
     return DraftInsight(**dict(analysis), action=p.action, objective=p.objective, reason=p.reason), p

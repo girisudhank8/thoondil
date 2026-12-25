@@ -177,3 +177,11 @@ textarea { resize: vertical; }
 .persona-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.6rem; margin: 0.4rem 0 0; }
 .persona-card dt { font-weight: 600; }
 .persona-card dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Practice chats and officer lessons */
+.practice { margin-top: 0.8rem; }
+.practice summary { cursor: pointer; font-weight: 600; }
+.practice-chat { max-height: 22rem; overflow-y: auto; }
+.lesson { padding: 0.55rem 0; border-top: 1px solid var(--line, #dde3ea); font-size: 0.85rem; overflow-wrap: anywhere; }
+.lesson p { margin: 0.2rem 0; }
+.lesson-used { font-size: 0.8rem; margin: 0; overflow-wrap: anywhere; }
