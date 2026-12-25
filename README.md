@@ -54,6 +54,20 @@ Reply-quality check with the stub (the Tamil-script scenarios fail `script_match
 ..\.venv\Scripts\python -m app eval --drafter stub
 ```
 
+Practice against a simulated scammer. Each chat gets a score out of 100, and `experiment` compares agent behaviours on the same scammers. Both run in memory with placeholder replies, so they are free:
+
+```powershell
+..\.venv\Scripts\python -m app simulate --out practice.md
+```
+
+```powershell
+..\.venv\Scripts\python -m app experiment --out experiment.md
+```
+
+Add `--drafter groq` for real AI replies, and `--scammer model` to let Groq word the scammer's lines too. A run stops after 40 model requests unless you change `--max-requests`. The scammer's habits are our own assumptions, so scores compare versions of the agent; they do not prove how real scammers behave.
+
+In the console, **Practice chat** runs one such chat. **Officer lessons** lists what the agent could learn from your edits, and from rejections with a reason. Test a lesson, then click **Use**.
+
 Tests (Docker-backed `integration` tests are skipped by default):
 
 ```powershell
@@ -82,10 +96,26 @@ Create a bot with @BotFather and put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ENGAGEME
 
 It handles private chats that the other person started, and text and captions only.
 
-## Teammate laptop (LLM-capable)
+## Real model through Groq (any laptop with internet)
+
+Groq runs the model on its own servers, so no GPU is needed. **Suspect text and drafts leave this computer, so use it with test conversations only.** For real case data, use the local model in the next section.
+
+1. Copy `backend\.env.example` to `backend\.env`. Create a key at <https://console.groq.com/keys> and paste it after `GROQ_API_KEY=`. Git ignores `.env`; never commit the key.
+2. From `backend\`, check reply quality:
+
+   ```powershell
+   ..\.venv\Scripts\python -m app eval --drafter groq --out eval-groq.md
+   ```
+
+   To compare models, change `GROQ_MODEL` (for example to `qwen/qwen3.8-27b`) and run it again.
+3. For the live agent, start Postgres and Redis from the repo root with `docker compose --env-file backend\.env up -d`. Then follow step 4 onwards of the next section, with Groq drafts in place of Qwen3 ones.
+
+Groq limits requests per minute and per day (100 a day per model on the free plan, seen on 25 Dec 2026). If the limit is reached, set `GROQ_MODEL=openai/gpt-oss-20b`: it has its own allowance, and slightly weaker Tanglish. The agent waits out a short limit. When the daily limit is reached it keeps the message and tries again later.
+
+## Teammate laptop (local model through Ollama)
 
 1. Give Docker Desktop at least 8 GB of memory. Stop any natively running Ollama, because it also uses port 11434.
-2. Copy `backend\.env.example` to `backend\.env` and keep `DRAFTER=ollama`.
+2. Copy `backend\.env.example` to `backend\.env` and set `DRAFTER=ollama`.
 3. Start the infrastructure and pull Qwen3 8B (the first pull is about 5 GB). Run this from the repo root; `--env-file` makes Compose read `backend\.env`:
 
    ```powershell

@@ -1,6 +1,6 @@
 """Conversation agent: one LangGraph thread per conversation.
 
-    START -> ingest -> gate -> draft -> review (interrupt: officer decides) -> dispatch -> END
+    START -> ingest -> gate -> draft (analyse, plan, write) -> review (interrupt: officer decides) -> dispatch -> END
                                          \\-> END when case.control cancels the draft
                           \\-> END when the engagement is not active
 
@@ -14,7 +14,7 @@ State is kept as plain JSON-able dicts so any checkpointer can store it.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Annotated, Any, Literal, TypedDict
 
@@ -38,9 +38,13 @@ from app.schemas import (
 )
 from app.modules.agent.drafter import Drafter
 from app.models.engagement import EngagementRepo
+from app.modules.agent.analysis import DISCLOSURE_RE, REFUSAL_RE, persona_conflicts, unanswered
+from app.modules.agent.lessons import Situation, from_decision
+from app.modules.agent.planner import CURRENT, Behaviour, TurnPlan, plan_turn
 from app.modules.agent.ports import Publisher
-from app.modules.agent.prompts import Turn
-from app.modules.agent.stores import CapabilityStore, LedgerStore, ManualTurnStore, PersonaStore
+from app.modules.agent.prompts import Turn, reply_language
+from app.schemas.insight import Alert, DraftInsight, MarkedDetailNote
+from app.modules.agent.stores import CapabilityStore, DecoyStore, LedgerStore, LessonStore, ManualTurnStore, PersonaStore
 
 Outcome = Literal[
     "ignored",
@@ -74,6 +78,9 @@ class AgentDeps:
     capabilities: CapabilityStore | None = None
     manual: ManualTurnStore | None = None
     personas: PersonaStore | None = None
+    decoys: DecoyStore | None = None
+    lessons: LessonStore | None = None
+    behaviour: Behaviour = CURRENT  # a trial one applies to simulated messages only
 
 
 def merge_turns(left: list[Turn] | None, right: list[Turn] | None) -> list[Turn]:
@@ -93,10 +100,16 @@ class ConversationState(TypedDict, total=False):
     incoming: dict[str, Any]
     turns: Annotated[list[Turn], merge_turns]
     persona_id: str | None  # pinned at the first draft; later persona changes do not apply
+    asked: list[tuple[str, int]]  # questions sent: (slot, suspect-message count)
+    probed: list[str]  # contradictions already raised with the suspect
+    probe: str | None  # the one the waiting draft raises
     pending_draft: dict[str, Any] | None
     decision: dict[str, Any] | None
     outcome: str
 
+
+PLANT_AFTER_REPLIES = 2  # a personal detail in the first replies would look forced
+PLANT_WITH = {"ask", "engage", "wrap_up"}
 
 CANCEL = {"cancel": True}
 """Resume value that closes a waiting draft without a decision (case.control)."""
@@ -130,12 +143,67 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
             return {"outcome": "skipped_inactive"}
         return {}
 
+    def repeat_alerts(state: ConversationState) -> list[Alert]:
+        """Another conversation's marked detail in the messages we have not answered yet."""
+        new = unanswered(state["turns"])
+        text = "\n".join(t["text"] for t in new)
+        hits = deps.decoys.repeated_in(text, state["conversation_id"], simulated=state["incoming"]["simulated"])
+        return [Alert(kind="marked_detail", critical=True, evidence=hit.detail.find(text)[:80],
+                      message_id=new[-1]["message_id"],
+                      message=f"Repeats an invented detail given only in {hit.conversation_id} ({hit.case_ref}). "
+                              "The two accounts may share victims' details. A lead, not proof.")
+                for hit in hits]
+
+    def with_marked_detail(state: ConversationState, insight: DraftInsight, plan: TurnPlan) -> TurnPlan:
+        """Add this conversation's marked detail to the plan when it is time to mention it."""
+        turns = state["turns"]
+        if (plan.action not in PLANT_WITH or any(a.critical for a in insight.alerts)
+                or sum(t["role"] != "suspect" for t in turns) < PLANT_AFTER_REPLIES):
+            return plan
+        decoy = deps.decoys.assign(state["conversation_id"], state["case_ref"],
+                                   simulated=state["incoming"]["simulated"],
+                                   avoid="\n".join(t["text"] for t in turns))
+        if decoy is None or decoy.planted_message_id is not None:
+            return plan
+        return replace(plan, detail=decoy.detail.aside(reply_language(turns) or "english"))
+
+    def note_detail(conversation_id: str, text: str) -> MarkedDetailNote | None:
+        decoy = deps.decoys.get(conversation_id)
+        if decoy is None:
+            return None
+        if decoy.planted_message_id is not None:
+            return MarkedDetailNote(text=decoy.detail.phrase(), status="given_earlier")
+        # Judged by the text, not the plan: a model can leave the detail out.
+        return MarkedDetailNote(text=decoy.detail.phrase(), status="in_this_reply") if decoy.detail.find(text) else None
+
     def draft(state: ConversationState) -> dict[str, Any]:
         missing = deps.ledger.missing(state["conversation_id"]) if deps.ledger else None
         persona = state.get("persona_id")
         if persona is None and deps.personas is not None:
             persona = deps.personas.get(state["engagement_id"])
-        text = deps.drafter.draft(state["turns"], missing, persona)
+        insight = plan = None
+        if missing is not None:
+            asked = [(slot, turn) for slot, turn in state.get("asked") or []]
+            insight, plan = plan_turn(state["turns"], missing, asked, state.get("probed") or [],
+                                      behaviour=deps.behaviour if state["incoming"]["simulated"] else CURRENT)
+            missing = plan.missing
+            if deps.decoys is not None:
+                insight = insight.model_copy(update={"alerts": [*repeat_alerts(state), *insight.alerts]})
+                plan = with_marked_detail(state, insight, plan)
+            if deps.lessons is not None:
+                lessons = deps.lessons.matching(Situation.of(insight, reply_language(state["turns"])), persona)
+                plan = replace(plan, lessons=tuple(lessons))
+                insight = insight.model_copy(update={"lessons_used": [x.summary() for x in lessons]})
+        text = deps.drafter.draft(state["turns"], missing, persona, plan)
+        if insight is not None:
+            problems = persona_conflicts(text, persona)
+            if insight.action == "stay_in_character" and DISCLOSURE_RE.search(text):
+                problems.append("The reply answers whether this is a bot or the police. Edit that part out.")
+            if REFUSAL_RE.search(text):
+                problems.append("The reply sounds like an AI refusing. Edit it or reject it.")
+            insight = insight.model_copy(update={
+                "persona_conflicts": problems,
+                "marked_detail": note_detail(state["conversation_id"], text) if deps.decoys is not None else None})
         check = check_outbound_text(text, deps.max_draft_chars)
         pending = DraftPending(
             draft_id=new_id("drf"),
@@ -150,9 +218,20 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
             model=deps.drafter.model_name,
             created_at=deps.clock(),
             persona=persona,
+            insight=insight,
         )
         deps.publisher.publish(topics.DRAFT_PENDING, pending)
-        return {"pending_draft": pending.model_dump(mode="json", by_alias=True), "persona_id": persona}
+        return {"pending_draft": pending.model_dump(mode="json", by_alias=True), "persona_id": persona,
+                "probe": plan.probe if plan else None}
+
+    def learn(state: ConversationState, pending: DraftPending, decision: DraftDecision) -> None:
+        """Keep what the officer changed, as a lesson proposal."""
+        if deps.lessons is None:
+            return
+        lesson = from_decision(pending, decision, reply_language(state["turns"]),
+                               simulated=state["incoming"]["simulated"], at=deps.clock())
+        if lesson is not None:
+            deps.lessons.record(lesson)
 
     def review(state: ConversationState) -> dict[str, Any]:
         value = interrupt(state["pending_draft"])
@@ -165,6 +244,7 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
         pending = DraftPending.model_validate(state["pending_draft"])
         decision = DraftDecision.model_validate(state["decision"])
         if decision.action == "reject":
+            learn(state, pending, decision)
             return {"outcome": "rejected", "pending_draft": None}
         text = decision.edited_text if decision.action == "edit" else pending.text
         if check_outbound_text(text, deps.max_draft_chars).verdict != "send":
@@ -191,8 +271,20 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
             policy_verdict="send",
         )
         deps.publisher.publish(topics.MSG_OUTBOUND_REQUEST, request)
+        decoy = deps.decoys.get(pending.conversation_id) if deps.decoys is not None else None
+        if decoy is not None and decoy.detail.find(text):  # the sent text, so an officer's edit counts too
+            deps.decoys.mark_planted(pending.conversation_id, request.request_id, deps.clock())
+        learn(state, pending, decision)
         turn: Turn = {"role": "ai", "text": text, "message_id": request.request_id}
-        return {"outcome": "sent", "turns": [turn], "pending_draft": None}
+        sent: dict[str, Any] = {"outcome": "sent", "turns": [turn], "pending_draft": None}
+        # An edited reply may not contain the planned question, so only an approved one counts.
+        if decision.action == "approve" and pending.insight is not None:
+            if pending.insight.objective:
+                count = sum(t["role"] == "suspect" for t in state["turns"])
+                sent["asked"] = [*(state.get("asked") or []), (pending.insight.objective, count)]
+            if state.get("probe"):
+                sent["probed"] = [*(state.get("probed") or []), state["probe"]]
+        return sent
 
     builder = StateGraph(ConversationState)
     builder.add_node("ingest", ingest)

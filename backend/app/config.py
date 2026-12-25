@@ -5,18 +5,22 @@ from __future__ import annotations
 import socket
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", case_sensitive=False)
 
-    redis_url: str = "redis://localhost:6379/0"
-    database_url: str = "postgresql://thoondil:change-me@localhost:5432/thoondil"
-    ollama_base_url: str = "http://localhost:11434"
+    # 127.0.0.1, not localhost: Windows tries IPv6 first and loses 2 s per connection
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    database_url: str = "postgresql://thoondil:change-me@127.0.0.1:5432/thoondil"
+    ollama_base_url: str = "http://127.0.0.1:11434"
     llm_model: str = "qwen3:8b"
-    drafter: Literal["ollama", "stub"] = "ollama"
+    groq_api_key: SecretStr = SecretStr("")
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_timeout_s: float = 60
+    drafter: Literal["groq", "ollama", "stub"] = "groq"
     llm_timeout_s: float = 180
     consumer_group: str = "conversation-agent"
     consumer_name: str = Field(default_factory=socket.gethostname)

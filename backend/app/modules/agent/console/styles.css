@@ -164,3 +164,24 @@ textarea { resize: vertical; }
 .investigator .bubble { background: #3730a3; color: #fff; border-bottom-right-radius: 3px; }
 .badge-manual { background: #e0e7ff; color: #3730a3; }
 .manual-card textarea { width: 100%; }
+
+/* Alerts and the agent's reason for a draft */
+.insight { display: flex; flex-direction: column; gap: 0.4rem; }
+.alert { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.8rem; padding: 0.45rem 0.6rem; border-radius: 6px; background: var(--amber-soft); color: var(--amber); overflow-wrap: anywhere; }
+.alert-critical { background: var(--red-soft); color: var(--red); }
+.why { font-size: 0.82rem; margin: 0; }
+
+/* Marked detail on a draft, and the persona's fixed card */
+.marked-detail { display: flex; flex-direction: column; gap: 0.1rem; font-size: 0.8rem; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px dashed currentColor; overflow-wrap: anywhere; }
+.persona-card { font-size: 0.8rem; margin: 0.3rem 0; }
+.persona-card dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.6rem; margin: 0.4rem 0 0; }
+.persona-card dt { font-weight: 600; }
+.persona-card dd { margin: 0; overflow-wrap: anywhere; }
+
+/* Practice chats and officer lessons */
+.practice { margin-top: 0.8rem; }
+.practice summary { cursor: pointer; font-weight: 600; }
+.practice-chat { max-height: 22rem; overflow-y: auto; }
+.lesson { padding: 0.55rem 0; border-top: 1px solid var(--line, #dde3ea); font-size: 0.85rem; overflow-wrap: anywhere; }
+.lesson p { margin: 0.2rem 0; }
+.lesson-used { font-size: 0.8rem; margin: 0; overflow-wrap: anywhere; }

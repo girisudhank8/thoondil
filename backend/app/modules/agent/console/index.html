@@ -60,6 +60,18 @@
         </div>
         <p id="sim-error" class="error" hidden></p>
       </form>
+
+      <details class="practice">
+        <summary>Practice chat with a simulated scammer</summary>
+        <p class="hint">Placeholder replies in a separate space. Nothing here reaches real chats.</p>
+        <form id="practice" class="sim-row">
+          <label class="grow">Scammer
+            <select id="practice-script" required></select>
+          </label>
+          <button type="submit" class="btn">Run</button>
+        </form>
+        <div id="practice-result" aria-live="polite"></div>
+      </details>
     </section>
 
     <aside class="col col-right" aria-label="Draft review">
@@ -68,6 +80,12 @@
       <section class="case-notes" aria-label="Case notes">
         <h2>Case notes</h2>
         <div id="case-notes"><p class="empty">Select a conversation.</p></div>
+      </section>
+      <section class="case-notes" aria-label="Officer lessons">
+        <h2>Officer lessons</h2>
+        <p class="hint">Edits, and rejections with a reason, become lessons. The agent uses one only after it is tested and switched on.</p>
+        <ul id="lessons" class="list"></ul>
+        <p id="lesson-message" class="error" hidden></p>
       </section>
     </aside>
   </main>

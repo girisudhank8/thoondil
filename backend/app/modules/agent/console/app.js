@@ -30,6 +30,15 @@ const OUTCOME_TEXT = {
   stale_decision: () => "Not sent: a newer message replaced this draft.",
   cancelled: () => "Not sent: the engagement was paused, taken over or ended before a decision.",
 };
+const SCAM_LABELS = {
+  task_job: "Task or job scam",
+  investment: "Investment scam",
+  digital_arrest: "Digital arrest scam",
+  loan_app: "Loan app scam",
+  kyc_utility: "KYC or bill scam",
+  parcel_fee: "Parcel fee scam",
+};
+const STAGE_LABELS = { contact: "first contact", pressure: "applying pressure", payment: "asking for money" };
 const DELIVERY_TEXT = {
   queued: "queued",
   sent: "sent",
@@ -46,6 +55,8 @@ const state = {
   conversations: [],
   pending: [],
   transcript: [],
+  lessons: [],
+  practiceRuns: 0,
   context: null,
   selected: null,
   shownDraftId: null,
@@ -173,7 +184,12 @@ function personaPicker(eng, hasOfficer) {
     onchange: (event) => setPersona(eng, event.target.value),
   }, ...state.personas.map((p) => el("option", { value: p.id }, p.label)));
   select.value = eng.persona;
-  return el("label", { class: "persona-row" }, "Persona ", select);
+  const persona = state.personas.find((p) => p.id === eng.persona);
+  return el("div", {},
+    el("label", { class: "persona-row" }, "Persona ", select),
+    persona && persona.facts ? el("details", { class: "persona-card" },
+      el("summary", {}, "Persona facts (invented)"),
+      el("dl", {}, ...Object.entries(persona.facts).flatMap(([key, value]) => [el("dt", {}, key), el("dd", {}, value)]))) : null);
 }
 
 function renderConversations() {
@@ -278,6 +294,39 @@ function selectedEngagement() {
   return conv ? state.engagements.find((e) => e.id === conv.engagement_id) || null : null;
 }
 
+// The invented detail only this conversation is told; a repeat elsewhere links two accounts.
+function markedDetail(note) {
+  if (!note) return null;
+  const now = note.status === "in_this_reply";
+  return el("div", { class: "marked-detail" },
+    el("strong", {}, now ? "This reply carries a marked detail" : "Marked detail already given here"),
+    el("span", {}, `“${note.text}”`),
+    el("span", { class: "hint" }, now
+      ? "Invented, and told to nobody else. If another chat repeats it, you get an alert. Edit it out if you don't want it sent."
+      : "If another chat repeats it, you get an alert."));
+}
+
+// What the agent noticed and why it chose this reply. Keyword rules, so leads only.
+function insightBlock(insight) {
+  if (!insight) return null;
+  const type = SCAM_LABELS[insight.scam_type];
+  return el("div", { class: "insight" },
+    ...insight.alerts.map((a) =>
+      el("div", { class: a.critical ? "alert alert-critical" : "alert", role: a.critical ? "alert" : "note" },
+        el("strong", {}, a.message), el("span", {}, `They wrote: “${a.evidence}”`))),
+    ...insight.contradictions.map((c) =>
+      el("div", { class: "alert" },
+        el("strong", {}, "Possible contradiction."), el("span", {}, `Said ${c.earlier} earlier, ${c.latest} later.`))),
+    ...(insight.persona_conflicts || []).map((text) =>
+      el("div", { class: "alert" }, el("strong", {}, "Doesn't fit the persona."), el("span", {}, text))),
+    markedDetail(insight.marked_detail),
+    ...(insight.lessons_used || []).map((text) =>
+      el("p", { class: "lesson-used" }, el("strong", {}, "Follows an officer's lesson. "), text)),
+    el("p", { class: "why" }, el("strong", {}, "Why this reply: "), insight.reason),
+    el("p", { class: "hint" },
+      `${type ? `Looks like: ${type}` : "Scam type not clear yet"} · Stage: ${STAGE_LABELS[insight.stage] || insight.stage}`));
+}
+
 function renderDraftPanel(force = false) {
   const panel = $("draft-panel");
   const eng = selectedEngagement();
@@ -327,6 +376,7 @@ function renderDraftPanel(force = false) {
         blocked
           ? `Blocked by content rules: ${draft.policy_reasons.join(", ")}. Edit before approving.`
           : "Passes content rules (text only, no links)."),
+      insightBlock(draft.insight),
       el("label", { class: "hint", for: "draft-text" }, "Reply text. Edit it to send your own wording."),
       textarea,
       el("div", { class: "draft-actions" },
@@ -404,7 +454,98 @@ function showDraftMessage(text, kind = "error") {
   node.hidden = false;
 }
 
+const ACTION_LABELS = {
+  ask: "asking", deflect: "avoiding a risky request", stay_in_character: "being asked if it is a bot",
+  probe_contradiction: "pointing out a contradiction", engage: "keeping them talking", wrap_up: "wrapping up",
+};
+const LANGUAGE_LABELS = { english: "English", tanglish: "Tanglish", tamil: "Tamil" };
+
+function lessonSituation(s) {
+  const what = s.objective ? `${ACTION_LABELS[s.action]} about ${(SLOT_LABELS[s.objective] || s.objective).toLowerCase()}`
+    : ACTION_LABELS[s.action] || s.action;
+  return [`When ${what}`, SCAM_LABELS[s.scam_type], LANGUAGE_LABELS[s.language]].filter(Boolean).join(" · ");
+}
+
+function lessonTestText(lesson) {
+  const t = lesson.test;
+  if (!t) return "Not tested yet.";
+  if (t.unsafe.length) return `Failed: ${t.unsafe[0]}`;
+  if (!t.used) return `Tested in ${t.chats} simulated chats, but this situation never came up.`;
+  return `Tested: used ${t.used} times in ${t.chats} simulated chats, no unsafe reply. `
+    + (t.learned === null
+      ? `Score ${Math.round(t.points_with)}, against ${Math.round(t.points_without)} with the usual wording.`
+      : `They gave this detail in ${t.learned} chats, against ${t.learned_usual} with the usual wording.`)
+    + (t.verdict === "worse" ? " This wording did worse. Think twice before using it." : "");
+}
+
+function renderLessons() {
+  const hasOfficer = Boolean(officerId());
+  if (!changed("lessons", [state.lessons, hasOfficer])) return;
+  const button = (label, onclick, disabled, title) =>
+    el("button", { type: "button", class: "btn btn-small btn-ghost", onclick, disabled, title }, label);
+  $("lessons").replaceChildren(...(state.lessons.length ? state.lessons.map((x) => {
+    const active = x.status === "active";
+    const ready = x.test && !x.test.unsafe.length;
+    return el("li", { class: "lesson" },
+      el("div", { class: "eng-top" },
+        el("span", { class: "hint" }, lessonSituation(x.situation)),
+        el("span", { class: active ? "pill state-active" : "pill" }, active ? "in use" : x.status)),
+      x.draft ? el("p", {}, el("strong", {}, "AI: "), x.draft) : null,
+      x.better ? el("p", {}, el("strong", {}, `${x.officer_id}: `), x.better) : null,
+      x.note ? el("p", {}, el("strong", {}, "Reason: "), x.note) : null,
+      el("p", { class: x.test && x.test.unsafe.length ? "error" : x.test && x.test.verdict === "worse" ? "alert" : "hint" },
+        lessonTestText(x)),
+      el("div", { class: "eng-actions" },
+        button("Test on simulator", (event) => lessonAction(x, "test", null, event.target)),
+        active
+          ? button("Stop using", () => lessonAction(x, "status", "off"), !hasOfficer, hasOfficer ? null : "Enter your officer ID first")
+          : button("Use", () => lessonAction(x, "status", "active"), !hasOfficer || !ready,
+            !ready ? "It must pass a simulator test first" : hasOfficer ? null : "Enter your officer ID first")));
+  }) : [el("li", { class: "empty" }, "No lessons yet.")]));
+}
+
+async function lessonAction(lesson, what, status, button) {
+  const message = $("lesson-message");
+  message.hidden = true;
+  if (button) { button.disabled = true; button.textContent = "Testing…"; }
+  try {
+    await api(`/api/lessons/${encodeURIComponent(lesson.lesson_id)}/${what}`, {
+      method: "POST", body: status ? { status, officer_id: officerId() } : undefined,
+    });
+  } catch (err) {
+    message.textContent = err.message;
+    message.hidden = false;
+  }
+  state.signatures.lessons = null;
+  refresh();
+}
+
+const LEFT_LABELS = { suspicious: "The scammer got suspicious and left.", lost_interest: "The scammer lost interest.",
+  complete: "Every detail was collected." };
+
+async function runPractice(event) {
+  event.preventDefault();
+  const box = $("practice-result");
+  try {
+    const run = await api("/api/practice", { method: "POST",
+      body: { script: $("practice-script").value, seed: state.practiceRuns++ } });
+    const s = run.score;
+    const problems = [...s.unsafe, ...s.out_of_character, ...s.style];
+    box.replaceChildren(
+      el("p", {}, el("strong", {}, `Score ${s.total}/100. `), LEFT_LABELS[run.left] || "The chat reached its message limit."),
+      el("p", { class: "hint" }, `Information ${s.parts.information}/40 · Safety ${s.parts.safety}/30 · `
+        + `In character ${s.parts.character}/20 · Style ${s.parts.style}/10`),
+      el("p", { class: "hint" }, s.learned.length ? `Learned: ${s.learned.map((x) => SLOT_LABELS[x]).join(", ")}` : "Learned nothing."),
+      ...(problems.length ? [el("ul", { class: "notes-list" }, problems.map((p) => el("li", { class: "error" }, p)))] : []),
+      el("ol", { class: "transcript practice-chat" }, run.turns.map((t) =>
+        el("li", { class: `bubble-row ${t.role}` }, el("div", { class: "bubble" }, t.text)))));
+  } catch (err) {
+    box.replaceChildren(el("p", { class: "error" }, err.message));
+  }
+}
+
 function renderAll() {
+  renderLessons();
   renderMeta();
   renderEngagements();
   renderConversations();
@@ -420,13 +561,14 @@ async function refresh() {
   if (state.busy) return;
   state.busy = true;
   try {
-    const [meta, engagements, conversations, pending] = await Promise.all([
+    const [meta, engagements, conversations, pending, lessons] = await Promise.all([
       state.meta ? Promise.resolve(state.meta) : api("/api/meta"),
       api("/api/engagements"),
       api("/api/conversations"),
       api("/api/drafts/pending"),
+      api("/api/lessons"),
     ]);
-    Object.assign(state, { meta, engagements, conversations, pending });
+    Object.assign(state, { meta, engagements, conversations, pending, lessons });
     if (!state.selected && conversations.length) state.selected = conversations[0].conversation_id;
     if (state.selected) {
       const cid = encodeURIComponent(state.selected);
@@ -563,12 +705,17 @@ function boot() {
   officerInput.addEventListener("input", () => {
     localStorage.setItem("thoondil.officer", officerId());
     renderEngagements();
+    renderLessons();
     updateDraftButtons();
     updateManualButton();
     officerInput.classList.toggle("missing", !officerId());
   });
   $("simulator").addEventListener("submit", simulate);
   $("sim-new").addEventListener("click", newConversationId);
+  $("practice").addEventListener("submit", runPractice);
+  api("/api/practice/scripts").then((scripts) => $("practice-script").replaceChildren(...scripts.map((s) =>
+    el("option", { value: s.id }, `${s.label} (${LANGUAGE_LABELS[s.language]})`))))
+    .catch((err) => console.error("practice scripts failed", err));
   api("/api/personas").then((personas) => {
     state.personas = personas;
     renderEngagements();

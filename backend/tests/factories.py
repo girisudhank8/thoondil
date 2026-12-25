@@ -91,3 +91,11 @@ def make_capability(conversation_id="conv_1", observed_minutes=0, closes_in_minu
                 else T0 + timedelta(minutes=closes_in_minutes))
     base.update(kw)
     return PlatformCapability(**base)
+
+
+def make_lesson(id="les_1", better="Bro, vera number irukka? Idhu busy ah varudhu", status="active", **kw):
+    from app.modules.agent.lessons import Lesson, Situation
+
+    situation = Situation(action="ask", objective="alternate_contact", scam_type="task_job", language="tanglish")
+    return Lesson(**{**dict(lesson_id=id, situation=situation, draft="Vera number irukka?", better=better, note=None,
+                            officer_id="OFC-1", simulated=True, created_at=T0, status=status), **kw})
