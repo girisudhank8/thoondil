@@ -52,7 +52,7 @@ function Workspace({ officer, onSignedOut }) {
   return (
     <TipProvider>
       <header className="top">
-        <p className="brand"><Logo />Thoondil <span lang="ta">தூண்டில்</span></p>
+        <p className="brand"><Logo />Thoondil</p>
         <nav aria-label="Pages">
           {Object.keys(PAGES).map((name) => (
             <a key={name} href={`#${name}`} aria-current={name === page ? "page" : undefined}>{name}</a>

@@ -40,7 +40,6 @@ button.link:hover { text-decoration-color: var(--ink); }
 .brand { font-size: 1.45rem; font-weight: 700; font-stretch: 85%; }
 .brand { display: flex; align-items: center; gap: 0.5rem; }
 .brand svg { height: 2rem; }
-.brand span { font-weight: 400; opacity: 0.75; }
 .top nav { display: flex; flex-wrap: wrap; gap: 0.3rem 1.5rem; flex: 1; }
 .top a { color: #fff; opacity: 0.78; text-decoration: none; padding: 0.25rem 0; border-bottom: 3px solid transparent; }
 .top a:hover { opacity: 1; }
@@ -53,7 +52,6 @@ button.link:hover { text-decoration-color: var(--ink); }
 .signin-mark svg { height: min(68vh, 34rem); max-width: 100%; }
 .signin-side { background: var(--page); color: var(--ink); padding: 3rem clamp(1.5rem, 7vw, 7rem); display: grid; align-content: center; gap: 1rem; }
 .signin h1 { font-size: clamp(2.6rem, 5vw, 4.2rem); }
-.signin h1 span { display: block; font-size: 0.5em; font-weight: 400; color: var(--muted); margin-top: 0.4rem; }
 .signin-side > p { max-width: 44ch; font-size: 1.1rem; }
 .signin form { display: grid; gap: 1rem; max-width: 24rem; margin-top: 1rem; }
 .signin label { display: grid; gap: 0.25rem; font-weight: 600; }

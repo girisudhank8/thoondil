@@ -26,7 +26,7 @@ export default function SignIn({ onSignedIn }) {
     <main className="signin">
       <div className="signin-mark"><Logo /></div>
       <div className="signin-side">
-        <h1>Thoondil <span lang="ta">தூண்டில்</span></h1>
+        <h1>Thoondil</h1>
         <p>Scam chats, the payment IDs and phone numbers in them, and the accounts they connect.</p>
         <form onSubmit={submit}>
           <label>Officer ID
