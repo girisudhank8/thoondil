@@ -60,7 +60,8 @@ def test_persona_forbids_links_and_payment():
 
 
 class FakeMessage:
-    def __init__(self, content):
+    def __init__(self, content, done_reason="stop"):
+        self.done_reason = done_reason
         self.message = type("M", (), {"content": content})()
 
 
@@ -76,6 +77,12 @@ def test_ollama_drafter_wraps_errors(monkeypatch):
 def test_ollama_drafter_rejects_empty(monkeypatch):
     monkeypatch.setattr(ollama.Client, "chat", lambda self, *a, **kw: FakeMessage("<think>x</think>  "))
     with pytest.raises(DrafterError):
+        OllamaDrafter("qwen3:8b", "http://127.0.0.1:9", 1).draft(suspect(1))
+
+
+def test_ollama_drafter_rejects_a_reply_that_was_cut_off(monkeypatch):
+    monkeypatch.setattr(ollama.Client, "chat", lambda self, *a, **kw: FakeMessage("Okay, the user is", "length"))
+    with pytest.raises(DrafterError, match="cut off"):
         OllamaDrafter("qwen3:8b", "http://127.0.0.1:9", 1).draft(suspect(1))
 
 

@@ -20,11 +20,12 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr = SecretStr("")
     groq_model: str = "openai/gpt-oss-120b"
     groq_timeout_s: float = 60
-    drafter: Literal["groq", "ollama", "stub"] = "groq"
+    drafter: Literal["groq", "ollama", "stub"] = "ollama"
     llm_timeout_s: float = 180
     consumer_group: str = "conversation-agent"
     consumer_name: str = Field(default_factory=socket.gethostname)
-    block_ms: int | None = 5000
+    # below redis-py's 5 s socket timeout, or every quiet spell looks like Redis is down
+    block_ms: int | None = 2000
     idle_sleep_s: float = 0.5
     max_draft_chars: int = 1000
     retry_backoff_s: float = 10

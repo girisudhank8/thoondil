@@ -97,6 +97,7 @@ def test_stub_uses_missing_slots():
 
 class FakeMessage:
     def __init__(self, content):
+        self.done_reason = "stop"
         self.message = type("M", (), {"content": content})()
 
 

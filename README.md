@@ -132,7 +132,7 @@ It handles private chats that the other person started, and text and captions on
 
 Groq runs the model on its own servers, so no GPU is needed. **Suspect text and drafts leave this computer, so use it with test conversations only.** For real case data, use the local model in the next section.
 
-1. Copy `backend\.env.example` to `backend\.env`. Create a key at <https://console.groq.com/keys> and paste it after `GROQ_API_KEY=`. Git ignores `.env`; never commit the key.
+1. Copy `backend\.env.example` to `backend\.env`. Create a key at <https://console.groq.com/keys>, paste it after `GROQ_API_KEY=`, and set `DRAFTER=groq`. Git ignores `.env`; never commit the key.
 2. From `backend\`, check reply quality:
 
    ```powershell
@@ -147,7 +147,7 @@ Groq limits requests per minute and per day (100 a day per model on the free pla
 ## Teammate laptop (local model through Ollama)
 
 1. Give Docker Desktop at least 8 GB of memory. Stop any natively running Ollama, because it also uses port 11434.
-2. Copy `backend\.env.example` to `backend\.env` and set `DRAFTER=ollama`.
+2. Copy `backend\.env.example` to `backend\.env` and keep `DRAFTER=ollama` (the default). On a 4 GB GPU, `LLM_MODEL=qwen2.5-coder:3b` works as a stopgap. Avoid Ollama's `qwen3:4b`: it is a thinking-only version that writes its reasoning instead of a reply.
 3. Start the infrastructure and pull Qwen3 8B (the first pull is about 5 GB). Run this from the repo root; `--env-file` makes Compose read `backend\.env`:
 
    ```powershell

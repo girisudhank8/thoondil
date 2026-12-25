@@ -115,7 +115,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
   - Resume AI, which produces fresh drafts in each conversation's own persona.
 
 ### Groq and real services (25 Dec 2026)
-- **Groq drafter:** `DRAFTER=groq` (now the default) drafts with a model hosted by Groq, `openai/gpt-oss-120b` unless `GROQ_MODEL` says otherwise. It waits out short rate limits and never puts the key in an error message. Suspect text leaves the computer, so it is for test conversations only.
+- **Groq drafter:** `DRAFTER=groq` drafts with a model hosted by Groq, `openai/gpt-oss-120b` unless `GROQ_MODEL` says otherwise. It waits out short rate limits and never puts the key in an error message. Suspect text leaves the computer, so it is for test conversations only.
 - **Real Postgres and Redis:** the agent and console were run live with stub drafts. A draft waiting for approval survived an agent restart and was sent once approved; pausing cancelled a waiting draft.
 - **Fix:** the default addresses use `127.0.0.1`, because `localhost` cost 2 s per connection on Windows (pausing took over 5 s).
 - **Frontend:** the skeleton's packages install and `npm run build` passes.

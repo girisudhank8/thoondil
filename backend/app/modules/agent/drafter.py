@@ -132,6 +132,8 @@ class OllamaDrafter:
             text = phone_text(strip_think(resp.message.content or ""))
         except Exception as exc:  # network, timeout, model errors: all retryable
             raise DrafterError(f"{self.model_name} at {self._base_url} failed: {exc}") from exc
+        if resp.done_reason == "length":  # thinking-only models ignore think=False and never reach the reply
+            raise DrafterError(f"{self.model_name} was cut off before it finished the reply")
         if not text:
             raise DrafterError(f"{self.model_name} returned an empty reply")
         return text
