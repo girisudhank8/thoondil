@@ -54,7 +54,8 @@ def make_outbound(request_id="req_1", conversation_id="conv_1", text="Enna velai
                   approved_by="OFC-1", minutes=1) -> OutboundRequest:
     return OutboundRequest(
         request_id=request_id, case_ref="TNCCPS/2026/0001", engagement_id="eng_1",
-        conversation_id=conversation_id, text=text, not_before=T0 + timedelta(minutes=minutes),
+        conversation_id=conversation_id, platform="simulator", text=text,
+        not_before=T0 + timedelta(minutes=minutes),
         origin="ai_approved", decision_trace_id="drf_1", approved_by=approved_by,
         policy_verdict="send",
     )

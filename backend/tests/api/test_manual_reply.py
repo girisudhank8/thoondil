@@ -19,13 +19,14 @@ def requests(r):
 
 
 def test_manual_reply_publishes_request(client, r, taken_over):
-    xadd(r, topics.MSG_INBOUND, make_msg("msg_1", "hello?"))
+    xadd(r, topics.MSG_INBOUND, make_msg("msg_1", "hello?", platform="telegram"))
     resp = reply(client)
     assert resp.status_code == 202
     [req] = requests(r)
     assert resp.json() == {"request_id": req.request_id}
     assert (req.origin, req.approved_by, req.text) == ("human_manual", "OFC-4", "Sari, naan yosichu solren")
     assert (req.case_ref, req.engagement_id, req.conversation_id) == ("TNCCPS/2026/0001", "eng_1", "conv_1")
+    assert req.platform == "telegram"
     assert req.decision_trace_id is None and req.policy_verdict == "send" and req.not_before == T0
 
 

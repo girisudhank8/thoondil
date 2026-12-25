@@ -12,7 +12,7 @@ from app.schemas.control import (
     allowed_commands,
     apply_command,
 )
-from app.schemas.correlation import CorrelationHit, Endpoint, SharedItem
+from app.schemas.correlation import CorrelationHit, Endpoint, MatchDecision, SharedItem
 from app.schemas.delivery import DeliveryReceipt, DeliveryStatus
 from app.schemas.drafts import (
     DraftAction,
@@ -27,6 +27,7 @@ from app.schemas.engagement import (
     EngagementState,
     InvalidTransition,
     ai_may_send,
+    may_send,
     transition,
 )
 from app.schemas.hashing import (
@@ -92,6 +93,7 @@ __all__ = [
     "IndicatorClass",
     "IndicatorsExtracted",
     "InvalidTransition",
+    "MatchDecision",
     "NormalizedMessage",
     "Origin",
     "OutboundRequest",
@@ -108,6 +110,7 @@ __all__ = [
     "check_outbound_text",
     "decode",
     "encode",
+    "may_send",
     "new_id",
     "sha256_file",
     "sha256_hex",

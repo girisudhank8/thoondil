@@ -182,6 +182,7 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
             case_ref=pending.case_ref,
             engagement_id=pending.engagement_id,
             conversation_id=pending.conversation_id,
+            platform=state["incoming"]["platform"],
             text=text,
             not_before=deps.clock(),
             origin="ai_approved",

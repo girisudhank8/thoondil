@@ -136,12 +136,13 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 ## Waiting on the team
 
+- [ ] **Everyone:** agree to the module contracts in [TEAMWORK.md](TEAMWORK.md), including the new `match.decision` topic.
 - [ ] **Engagement states:** confirm Module 4's list; Module 1's "Manual" maps to `taken_over`.
 - [ ] **CorrelationHit field:** `decision` (Module 3's JSON) vs `state` (Module 3's model). The repo uses `decision`.
-- [ ] **OutboundRequest:** Module 2's 8 fields plus `case_ref` and `engagement_id`.
+- [ ] **OutboundRequest:** Module 2's 8 fields plus `case_ref`, `engagement_id` and `platform` (required, so each connector sends only its own).
 - [ ] **New topics:** `draft.pending` (Module 2 → console and Module 4), `draft.decision` (console and Module 4 → Module 2) and `draft.outcome` (Module 2 → console and Module 4).
 - [ ] **Indicator `type` names (Module 3):** the slot map assumes `upi_id, upi_link, bank_account, ifsc, crypto_wallet, qr_payload, phone, whatsapp_link, telegram_handle, telegram_link, email, url, domain, person_name, company, agency, officer_id, claimed_location`.
-- [ ] **Take-over sends (Module 1):** Module 1's guard must allow `origin: human_manual` requests while an engagement is `taken_over`. If it only allows sends when the engagement is `active`, every officer reply during a take-over is refused.
+- [ ] **Take-over sends (Module 1):** Module 1's guard must allow `origin: human_manual` requests while an engagement is `taken_over`. If it only allows sends when the engagement is `active`, every officer reply during a take-over is refused. `may_send(state, origin)` in `app.schemas` now implements this rule; Modules 1 and 4 call it.
 - [ ] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_not_active`).
 - [ ] **Day 4 contract additions (additive):** `DraftPending.persona` (optional persona id) and the `DraftOutcome` kind `cancelled`.
 - [ ] **`case.control` order (Module 4):** update the engagements table *before* publishing the command. On resume, the agent drafts only if the engagement already reads `active`.
@@ -153,6 +154,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
+| 25 Dec 2026 | `TEAMWORK.md` with a contract per module, on `team-contracts`. Added `match.decision`, `OutboundRequest.platform` and `may_send`. 228 tests pass. |
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |
 | 21 Dec 2026 | Day 4 on `day4-personas`: personas per engagement and the agent reacting to `case.control`. 217 tests pass. Pushed; `main` = `day4-personas`. |
 | 21 Dec 2026 | Repo restructured to the team layout (`backend/app/...`, `frontend/`) on `restructure-layout`. 192 tests pass. Pushed; `main` = `restructure-layout` (`937b826`). |
