@@ -1,0 +1,119 @@
+"""Telegram bot connector: private chats in, officer-approved replies out."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from collections.abc import Callable
+from datetime import datetime, timezone
+from typing import Any
+
+import httpx
+import redis
+
+from app.models.engagement import EngagementRow
+from app.modules.connectors.outbox import SendFailed
+from app.schemas import (
+    LINK_RE,
+    NormalizedMessage,
+    OutboundRequest,
+    Sender,
+    encode,
+    sha256_hex,
+    topics,
+)
+
+log = logging.getLogger(__name__)
+PLATFORM = "telegram"
+CHATS = "telegram:chats"  # conversation_id -> chat id, for every chat a suspect started
+RAW = "raw:telegram"  # message_id -> the update exactly as received
+ATTEMPTS = 3
+
+
+class BotApi:
+    """The Bot API methods used here. The token is part of the URL, so no error
+    from this class ever carries the URL."""
+
+    def __init__(self, token: str, client: httpx.Client | None = None,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self._base = f"https://api.telegram.org/bot{token}/"
+        self._http = client or httpx.Client(timeout=40)
+        self._sleep = sleep
+
+    def call(self, method: str, **params: Any) -> Any:
+        for attempt in range(1, ATTEMPTS + 1):
+            last = attempt == ATTEMPTS
+            try:
+                resp = self._http.post(self._base + method, json=params)
+                body = resp.json()
+            except httpx.ConnectError:  # never reached Telegram, so trying again is safe
+                if last:
+                    raise SendFailed("platform_unreachable") from None
+                self._sleep(2)
+                continue
+            except (httpx.HTTPError, ValueError) as exc:
+                raise SendFailed("send_unconfirmed", type(exc).__name__) from None
+            if body.get("ok"):
+                return body["result"]
+            if resp.status_code == 429 and not last:
+                self._sleep(body.get("parameters", {}).get("retry_after", 1))
+                continue
+            raise SendFailed("platform_refused", body.get("description"))
+
+
+class TelegramConnector:
+    def __init__(self, r: redis.Redis, api: BotApi, engagement: EngagementRow, *,
+                 clock: Callable[[], datetime]) -> None:
+        self._r = r
+        self.api = api
+        self._engagement = engagement
+        self._clock = clock
+        self._bot_id = str(api.call("getMe")["id"])
+        self._offset = 0
+
+    def poll(self, wait_s: int = 0) -> int:
+        """Publish new messages. Asking for the next offset tells Telegram to forget
+        the earlier ones, so that happens only after they are on the stream."""
+        updates = self.api.call("getUpdates", offset=self._offset, timeout=wait_s,
+                                allowed_updates=["message"])
+        for update in updates:
+            self._publish(update)
+            self._offset = update["update_id"] + 1
+        return len(updates)
+
+    def _publish(self, update: dict[str, Any]) -> None:
+        message = update.get("message") or {}
+        sender = message.get("from") or {}
+        chat = message.get("chat") or {}
+        text = message.get("text") or message.get("caption") or ""
+        # /start is the button that opens the chat, not something the suspect wrote
+        if chat.get("type") != "private" or sender.get("is_bot") or text == "/start":
+            return
+        conversation_id = f"tg_{self._bot_id}_{chat['id']}"
+        message_id = f"msg_{conversation_id}_{message['message_id']}"
+        raw = json.dumps(update, ensure_ascii=False, sort_keys=True)
+        self._r.hsetnx(RAW, message_id, raw)
+        self._r.hset(CHATS, conversation_id, chat["id"])
+        name = " ".join(filter(None, (sender.get("first_name"), sender.get("last_name"))))
+        self._r.xadd(topics.MSG_INBOUND, encode(NormalizedMessage(
+            message_id=message_id, case_ref=self._engagement.case_ref,
+            engagement_id=self._engagement.id, conversation_id=conversation_id,
+            platform=PLATFORM, account_id=self._bot_id, platform_conversation_id=str(chat["id"]),
+            direction="inbound", author_role="suspect",
+            sender=Sender(platform_user_id=str(sender["id"]), handle=sender.get("username"),
+                          display_name=name or None),
+            platform_message_id=str(message["message_id"]),
+            sent_at=datetime.fromtimestamp(message["date"], timezone.utc),
+            received_at=self._clock(), text=text,
+            links=[m.group() for m in LINK_RE.finditer(text)],
+            raw_ref=f"redis:{RAW}:{message_id}", raw_sha256=sha256_hex(raw),
+        )))
+        log.info("received %s", message_id)
+
+    def knows(self, conversation_id: str) -> bool:
+        return bool(self._r.hexists(CHATS, conversation_id))
+
+    def send(self, request: OutboundRequest) -> None:
+        self.api.call("sendMessage", chat_id=int(self._r.hget(CHATS, request.conversation_id)),
+                      text=request.text)
