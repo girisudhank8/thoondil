@@ -72,10 +72,26 @@ npm run dev
 
 Open <http://localhost:5173>. It has three pages (Dashboard, Conversations, Suspect detail) reading the backend's `/api`. Approving drafts stays in the officer console on port 8765.
 
-## Teammate laptop (LLM-capable)
+## Real model through Groq (any laptop with internet)
+
+Groq runs the model on its own servers, so no GPU is needed. **Suspect text and drafts leave this computer, so use it with test conversations only.** For real case data, use the local model in the next section.
+
+1. Copy `backend\.env.example` to `backend\.env`. Create a key at <https://console.groq.com/keys> and paste it after `GROQ_API_KEY=`. Git ignores `.env`; never commit the key.
+2. From `backend\`, check reply quality:
+
+   ```powershell
+   ..\.venv\Scripts\python -m app eval --drafter groq --out eval-groq.md
+   ```
+
+   To compare models, change `GROQ_MODEL` (for example to `qwen/qwen3.8-27b`) and run it again.
+3. For the live agent, start Postgres and Redis from the repo root with `docker compose --env-file backend\.env up -d`. Then follow step 4 onwards of the next section, with Groq drafts in place of Qwen3 ones.
+
+Groq limits requests per minute and per day. The agent waits out a short limit. When the daily limit is reached it keeps the message and tries again later.
+
+## Teammate laptop (local model through Ollama)
 
 1. Give Docker Desktop at least 8 GB of memory. Stop any natively running Ollama, because it also uses port 11434.
-2. Copy `backend\.env.example` to `backend\.env` and keep `DRAFTER=ollama`.
+2. Copy `backend\.env.example` to `backend\.env` and set `DRAFTER=ollama`.
 3. Start the infrastructure and pull Qwen3 8B (the first pull is about 5 GB). Run this from the repo root; `--env-file` makes Compose read `backend\.env`:
 
    ```powershell

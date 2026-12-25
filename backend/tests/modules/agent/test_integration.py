@@ -17,7 +17,7 @@ from factories import make_decision, make_msg
 
 pytestmark = pytest.mark.integration
 
-DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://thoondil:change-me@localhost:5432/thoondil")
+DATABASE_URL = os.environ.get("DATABASE_URL", "postgresql://thoondil:change-me@127.0.0.1:5432/thoondil")
 
 
 def test_postgres_engagement_repo_roundtrip():

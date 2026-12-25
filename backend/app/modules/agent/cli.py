@@ -6,7 +6,7 @@
   console           live officer console over Redis + Postgres
   seed-engagement   create or update an engagement row (Postgres)
   set-state         move an engagement to a new state (Postgres, transition-checked)
-  eval              reply-quality check on fixed scam openers (stub here, Qwen3 on teammates)
+  eval              reply-quality check on fixed scam openers (stub, groq or ollama)
 """
 
 from __future__ import annotations
@@ -215,7 +215,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_set_state)
 
     p = sub.add_parser("eval", help="reply-quality check on fixed scam openers")
-    p.add_argument("--drafter", choices=["stub", "ollama"], default="stub")
+    p.add_argument("--drafter", choices=["stub", "groq", "ollama"], default="stub")
     p.add_argument("--out", help="write the markdown report here instead of printing it")
     p.set_defaults(func=cmd_eval)
     return parser

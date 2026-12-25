@@ -2,7 +2,7 @@
 reply with simple, explainable rules. On a light laptop it runs the stub (which
 proves the checks work); teammates run it against Qwen3:
 
-    python -m app eval --drafter ollama --out eval-qwen3.md
+    python -m app eval --drafter groq --out eval-groq.md
 """
 
 from __future__ import annotations

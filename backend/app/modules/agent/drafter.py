@@ -1,12 +1,15 @@
-"""Reply drafters. ``StubDrafter`` needs no model (light laptops, demos, tests);
-``OllamaDrafter`` runs Qwen3 locally through Ollama (LLM-capable laptops)."""
+"""Reply drafters. ``StubDrafter`` needs no model (demos, tests); ``GroqDrafter``
+calls a model hosted by Groq, so suspect text leaves this machine (test
+conversations only); ``OllamaDrafter`` runs a model locally through Ollama."""
 
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
-from typing import Protocol
+import time
+from collections.abc import Callable, Sequence
+from typing import Any, Protocol
 
+import httpx
 import ollama
 
 from app.config import Settings
@@ -107,7 +110,94 @@ class OllamaDrafter:
             ) from exc
 
 
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_MAX_WAIT_S = 30  # wait out a per-minute limit; a daily limit fails instead
+GROQ_MAX_RETRIES = 2
+
+
+def _groq_reasoning(model: str) -> dict[str, Any]:
+    """Keep hidden reasoning short, and out of the reply. Groq answers 400 to a
+    value the model does not support, so unknown models get no setting."""
+    if model.startswith("openai/gpt-oss"):
+        return {"reasoning_effort": "low", "include_reasoning": False}
+    if model.startswith("qwen/"):
+        return {"reasoning_effort": "none"}
+    return {}
+
+
+class GroqDrafter:
+    def __init__(self, model: str, api_key: str, timeout_s: float, persona: str = PERSONA_DEFAULT, *,
+                 transport: httpx.BaseTransport | None = None,
+                 sleep: Callable[[float], None] = time.sleep) -> None:
+        self.model_name = model
+        self._has_key = bool(api_key)
+        self._persona = persona
+        self._sleep = sleep
+        self._client = httpx.Client(headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
+                                    timeout=timeout_s, transport=transport)
+
+    def _request(self, method: str, path: str, body: dict[str, Any] | None = None) -> Any:
+        # Error texts never quote the response or the key: they end up in logs.
+        if not self._has_key:
+            raise DrafterError("GROQ_API_KEY is not set; add it to backend/.env")
+        for attempt in range(GROQ_MAX_RETRIES + 1):
+            try:
+                resp = self._client.request(method, GROQ_BASE_URL + path, json=body)
+            except httpx.HTTPError as exc:
+                raise DrafterError(f"Groq request failed: {exc}") from exc
+            if resp.status_code != 429:
+                break
+            try:
+                wait = float(resp.headers.get("retry-after", ""))
+            except ValueError:
+                wait = GROQ_MAX_WAIT_S
+            if wait > GROQ_MAX_WAIT_S or attempt == GROQ_MAX_RETRIES:
+                raise DrafterError(f"Groq rate limit reached for {self.model_name}; retry after {wait:.0f} s")
+            self._sleep(wait)
+        if resp.status_code in (401, 403):
+            raise DrafterError(f"Groq refused the key (HTTP {resp.status_code}); check GROQ_API_KEY in backend/.env")
+        if resp.status_code != 200:
+            raise DrafterError(f"Groq answered HTTP {resp.status_code} for {self.model_name}")
+        try:
+            return resp.json()
+        except ValueError as exc:
+            raise DrafterError("Groq sent an answer that is not JSON") from exc
+
+    def draft(self, turns: Sequence[Turn], missing: Sequence[str] | None = None,
+              persona: str | None = None) -> str:
+        system = persona_prompt(persona) if persona else self._persona
+        data = self._request("POST", "/chat/completions", {
+            "model": self.model_name,
+            "messages": build_messages(turns, system, objectives_hint(missing or [])),
+            "temperature": 0.7,
+            "max_completion_tokens": 1024,  # includes the hidden reasoning
+            **_groq_reasoning(self.model_name),
+        })
+        try:
+            choice = data["choices"][0]
+            text = strip_think(choice["message"]["content"] or "")
+        except (KeyError, IndexError, TypeError) as exc:
+            raise DrafterError(f"{self.model_name} sent an unexpected answer") from exc
+        if choice.get("finish_reason") == "length":
+            raise DrafterError(f"{self.model_name} was cut off before it finished the reply")
+        if not text:
+            raise DrafterError(f"{self.model_name} returned an empty reply")
+        return text
+
+    def check_ready(self) -> None:
+        data = self._request("GET", "/models")
+        try:
+            ids = {m["id"] for m in data["data"]}
+        except (KeyError, TypeError) as exc:
+            raise DrafterError("Groq sent an unexpected model list") from exc
+        if self.model_name not in ids:
+            raise DrafterError(f"Groq does not offer {self.model_name}; set GROQ_MODEL to one of: "
+                               + ", ".join(sorted(ids)))
+
+
 def make_drafter(settings: Settings) -> Drafter:
     if settings.drafter == "stub":
         return StubDrafter()
+    if settings.drafter == "groq":
+        return GroqDrafter(settings.groq_model, settings.groq_api_key.get_secret_value(), settings.groq_timeout_s)
     return OllamaDrafter(settings.llm_model, settings.ollama_base_url, settings.llm_timeout_s)

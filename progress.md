@@ -5,16 +5,16 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** one FastAPI backend (`backend/app/`) with shared schemas and Module 2 (the conversation agent and officer console), plus a Module 4 frontend skeleton (`frontend/`). See the README for the layout.
-**Last updated:** 21 Dec 2026, Day 4 (personas, case.control) on `main` and `day4-personas`
+**Last updated:** 25 Dec 2026, Groq drafter and first run on real Postgres and Redis
 
 ## At a glance
 
 | Area | Status |
 |---|---|
-| Docker Compose infra (Postgres, Redis, Ollama in the `llm` profile) | ✅ Written; ⏳ not run yet (needs a Docker-capable laptop) |
+| Docker Compose infra (Postgres, Redis, Ollama in the `llm` profile) | ✅ Postgres and Redis run on Sudhan's laptop (about 40 MB together); Ollama not run |
 | Shared schemas (`backend/app/schemas/`, formerly `contracts/`) | ✅ Done; Day 2 added outcome, capability, delivery and ledger-slot contracts |
 | Officer console (front end and API) | ✅ Done; checked in the browser |
-| Drafters (stub, Ollama with Qwen3 8B) | ✅ Stub runs here; ⏳ Qwen3 untested (teammate laptop) |
+| Drafters (stub, Groq, Ollama) | ✅ Stub runs; ⏳ Groq built and tested against fake answers, needs a `GROQ_API_KEY` for a real run; Ollama is now optional |
 | LangGraph conversation agent with officer approval | ✅ Done |
 | Redis runner, dev mode, CLI | ✅ Done |
 | Objectives ledger (indicators steer the next reply) | ✅ Done; dev mode uses a labelled stand-in until Module 3 is wired |
@@ -24,11 +24,11 @@ The running record of what is built, what is left and what is waiting on the tea
 | Victim personas (one per engagement, kept per conversation) | ✅ Done; checked in the browser; ⏳ prompts untested on Qwen3 |
 | Agent reacts to `case.control` (cancel on stop, fresh draft on resume) | ✅ Done; checked in the browser |
 | Reply-quality check (`eval`) | ✅ Runs with the stub here; ⏳ Qwen3 run on a teammate laptop |
-| Postgres integration tests (`pytest -m integration`) | ⏳ Written; not run yet (needs Docker) |
-| Real-model end-to-end smoke test | ⏳ To do on a teammate laptop |
+| Postgres integration tests (`pytest -m integration`) | ✅ Both pass |
+| Real-model end-to-end smoke test | ⏳ To do with Groq, once the key is set |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-217 tests pass on the light laptop (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default.
+234 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -108,12 +108,21 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
   - officer reply, then a suspect reply;
   - Resume AI, which produces fresh drafts in each conversation's own persona.
 
+### Groq and real services (25 Dec 2026)
+- **Groq drafter:** `DRAFTER=groq` (now the default) drafts with a model hosted by Groq, `openai/gpt-oss-120b` unless `GROQ_MODEL` says otherwise. It waits out short rate limits and never puts the key in an error message. Suspect text leaves the computer, so it is for test conversations only.
+- **Real Postgres and Redis:** the agent and console were run live with stub drafts. A draft waiting for approval survived an agent restart and was sent once approved; pausing cancelled a waiting draft.
+- **Fix:** the default addresses use `127.0.0.1`, because `localhost` cost 2 s per connection on Windows (pausing took over 5 s).
+- **Frontend:** the skeleton's packages install and `npm run build` passes.
+
 ## Yet to do
+
+### Groq (any laptop)
+- [ ] Put a key in `backend/.env`, run `python -m app eval --drafter groq --out eval-groq.md`, and tune the prompts from the report.
 
 ### Teammate laptop (LLM- and Docker-capable): see the README "Teammate laptop" section
 - [ ] `cd frontend; npm install; npm run dev` and check the three skeleton pages load data from the backend.
 - [ ] `docker compose --profile llm up -d` and confirm `qwen3:8b` pulled.
-- [ ] Run `pytest -m integration` (Postgres engagement repository; the checkpointer keeps a pending draft across a restart).
+- [x] Run `pytest -m integration` (Postgres engagement repository; the checkpointer keeps a pending draft across a restart).
 - [ ] End-to-end with Qwen3: simulate a Tanglish message. Check the draft is short, in the same language, has no links, and arrives in about 60 s or less. Then approve and check the `msg.outbound.request` entry.
 - [ ] Measure the draft time on CPU and GPU; decide `qwen3:8b` vs `qwen3:4b`.
 - [ ] From `backend/`, run `python -m app eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
@@ -147,12 +156,13 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] **`case.control` order (Module 4):** update the engagements table *before* publishing the command. On resume, the agent drafts only if the engagement already reads `active`.
 - [ ] **`engagements` table:** Module 4 owns it and should replace the provisional `backend/app/models/engagements.sql`.
 - [ ] **Missing documents:** share the Module 2 design doc and the team day-plan if they exist.
-- [ ] **GitHub default branch:** set it to `main` (Settings → General → Default branch).
+- [x] **GitHub default branch:** set it to `main` (Settings → General → Default branch).
 
 ## Log
 
 | Date | What happened |
 |---|---|
+| 25 Dec 2026 | Groq drafter added. Postgres and Redis run in Docker on Sudhan's laptop for the first time; integration tests and a live check pass. 234 tests pass. `main` made the default branch on GitHub. |
 | 20 Dec 2026 | Day 1 plan written and executed. Contracts, officer console, agent, runner and CLI built. 126 tests pass. Pushed to GitHub as `day1-foundation` and `main`. |
 | 21 Dec 2026 | Day 4 on `day4-personas`: personas per engagement and the agent reacting to `case.control`. 217 tests pass. Pushed; `main` = `day4-personas`. |
 | 21 Dec 2026 | Repo restructured to the team layout (`backend/app/...`, `frontend/`) on `restructure-layout`. 192 tests pass. Pushed; `main` = `restructure-layout` (`937b826`). |
