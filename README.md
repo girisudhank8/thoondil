@@ -13,7 +13,7 @@ backend/
     api/                 HTTP routes only, thin: engagements, conversations, drafts, meta
                          (suspects.py and dashboard.py are empty, for Modules 3 and 4)
     modules/
-      connectors/        Module 1: platform adapters (not built here yet)
+      connectors/        Module 1: Telegram bot, and the send guard every connector uses
       agent/             Module 2: LangGraph agent, prompts, drafters, runner, CLI, officer console
       profiling/         Module 3: extraction and profiles (only a DEV stand-in extractor today)
       browser_agent/     Module 4: e-commerce browser agent (not built here yet)
@@ -71,6 +71,16 @@ npm run dev
 ```
 
 Open <http://localhost:5173>. It has three pages (Dashboard, Conversations, Suspect detail) reading the backend's `/api`. Approving drafts stays in the officer console on port 8765.
+
+## Telegram bot (Module 1)
+
+Create a bot with @BotFather and put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ENGAGEMENT_ID` in `backend\.env`. The engagement must already exist. With Redis and Postgres up, run this from `backend\`:
+
+```powershell
+..\.venv\Scripts\python -m app.modules.connectors
+```
+
+It handles private chats that the other person started, and text and captions only.
 
 ## Teammate laptop (LLM-capable)
 
