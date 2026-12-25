@@ -209,6 +209,8 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
+| 25 Dec 2026 | Module 4 on `module4-shop` (stacked on `module1-telegram`): investigator dashboard with sign-in, match review, Shop C, and the browser agent with its hard stops. Checked end to end in memory with the stub drafter; not yet run on Redis and Postgres. |
+| 25 Dec 2026 | Module 1 on `module1-telegram`: Telegram connector and the shared send guard. Tested against a fake Bot API; not yet run with a real bot. |
 | 25 Dec 2026 | `TEAMWORK.md` with a contract per module, on `team-contracts`. Added `match.decision`, `OutboundRequest.platform` and `may_send`. 228 tests pass. |
 | 25 Dec 2026 | Simulated scammer, officer lessons and behaviour experiments added. 474 tests pass. |
 | 25 Dec 2026 | Persona cards, marked details and the repeat alert added. 357 tests pass. |

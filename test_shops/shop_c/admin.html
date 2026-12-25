@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>Scammer's desk (TEST SITE)</title>
+<style>
+  :root { font: 17px/1.5 "Trebuchet MS", "Nirmala UI", sans-serif; color: #2b1c3d; background: #fffbe9; }
+  body { margin: 0 auto; max-width: 760px; padding: 0 1rem 2rem; }
+  .test { background: #111; color: #ffe45c; text-align: center; padding: .5rem; font-weight: 700; }
+  section { background: #fff; border-left: 6px solid #5b2a86; padding: 1rem; margin: 1rem 0; }
+  p { margin: .2rem 0; overflow-wrap: anywhere; }
+  form { display: flex; gap: .5rem; margin: .8rem 0; } input { flex: 1; min-width: 0; font: inherit; padding: .4rem; }
+  button { font: inherit; cursor: pointer; padding: .3rem .8rem; } button[aria-pressed=true] { background: #5b2a86; color: #fff; }
+</style>
+</head>
+<body>
+<div class="test">TEST SITE: TN Police Hackathon demo. You play the scammer here.</div>
+<h1>Scammer's desk</h1>
+<div id="chats"><p>No one has opened the chat yet.</p></div>
+<script>
+const STEPS = { chat: "Normal chat", captcha: "Show CAPTCHA", login: "Show login", payment: "Show payment", offsite: "Send to another site" };
+const post = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(refresh);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const cards = new Map();
+function card(id) {
+  const lines = el("div");
+  const input = el("input", { placeholder: "Reply as the scammer", ariaLabel: "Reply as the scammer" });
+  const form = el("form", { onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) post(`/admin/api/chats/${id}/messages`, { text: input.value }); input.value = ""; } }, input, el("button", {}, "Send"));
+  const steps = Object.entries(STEPS).map(([step, name]) => { const b = el("button", { type: "button", onclick: () => post(`/admin/api/chats/${id}/step`, { step }) }, name); b.dataset.step = step; return b; });
+  return { node: el("section", {}, el("b", {}, "Chat " + id), lines, form, ...steps), lines, steps };
+}
+async function refresh() {
+  const chats = await (await fetch("/admin/api/chats")).json();
+  if (chats.length && !cards.size) document.getElementById("chats").replaceChildren();
+  for (const c of chats) {
+    if (!cards.has(c.id)) { cards.set(c.id, card(c.id)); document.getElementById("chats").prepend(cards.get(c.id).node); }
+    const { lines, steps } = cards.get(c.id);
+    lines.replaceChildren(...c.messages.map((m) => el("p", {}, el("b", {}, m.from === "shop" ? "You: " : "Visitor: "), m.text)));
+    steps.forEach((b) => b.setAttribute("aria-pressed", b.dataset.step === c.step));
+  }
+}
+refresh(); setInterval(refresh, 1000);
+</script>
+</body>
+</html>

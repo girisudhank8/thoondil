@@ -11,16 +11,17 @@ backend/
     models/              tables: engagement.py (+ engagements.sql, provisional; Module 4 owns it)
     schemas/             shared Pydantic message models every module uses (NormalizedMessage, ...)
     api/                 HTTP routes only, thin: engagements, conversations, drafts, meta
-                         (suspects.py and dashboard.py are empty, for Modules 3 and 4)
+                         (suspects.py is empty, for Module 3)
     modules/
       connectors/        Module 1: Telegram bot, and the send guard every connector uses
       agent/             Module 2: LangGraph agent, prompts, drafters, runner, CLI, officer console
       profiling/         Module 3: extraction and profiles (only a DEV stand-in extractor today)
-      browser_agent/     Module 4: e-commerce browser agent (not built here yet)
+      browser_agent/     Module 4: browser agent for websites, and the demo case
   tests/                 mirrors app/: schemas/, api/, models/, modules/agent/, modules/profiling/
   requirements.txt
   .env.example
-frontend/                Module 4 dashboard skeleton (Vite + React); /api is proxied to the backend
+frontend/                Module 4 dashboard (Vite + React); /api is proxied to the backend
+test_shops/              Shop C, a fake site we own for testing the browser agent
 docs/                    implementation plans
 docker-compose.yml       postgres + redis; ollama under the "llm" profile
 progress.md              what is done, what is left, what waits on the team
@@ -74,7 +75,7 @@ Tests (Docker-backed `integration` tests are skipped by default):
 ..\.venv\Scripts\python -m pytest
 ```
 
-## Frontend (Module 4 dashboard skeleton)
+## Frontend (Module 4 dashboard)
 
 Needs Node.js. With the backend running on port 8765:
 
@@ -84,7 +85,38 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. It has three pages (Dashboard, Conversations, Suspect detail) reading the backend's `/api`. Approving drafts stays in the officer console on port 8765.
+Open <http://localhost:5173>. It has four tabs: Overview, Links, Conversations and Identifiers. Approving drafts stays in the officer console on port 8765.
+
+### Demo with a sample case
+
+An invented case, marked as simulated, fills every chart. It runs in memory, so it needs no Docker and no LLM. From `backend\`:
+
+```powershell
+..\.venv\Scripts\python -m app.modules.browser_agent demo
+```
+
+Start the frontend as above and sign in with any officer ID and the code `thoondil-demo`. Outside the demo, set `DASHBOARD_ACCESS_CODE` in `backend\.env`. Until you do, nobody can sign in.
+
+The sign-in covers the dashboard's own data and match decisions. The officer console on port 8765 still has no login, so keep that port on this computer.
+
+## Browser agent and Shop C (Module 4)
+
+Shop C is a fake job portal we own. A teammate plays the scammer at `/admin`, and can also make the site show a CAPTCHA, login or payment step to test the stops.
+
+```powershell
+..\.venv\Scripts\python -m pip install -r app\modules\browser_agent\requirements.txt
+..\.venv\Scripts\python -m playwright install chromium
+..\.venv\Scripts\python ..\test_shops\shop_c\app.py                 # terminal 1: http://127.0.0.1:8770
+..\.venv\Scripts\python -m app.modules.browser_agent demo --shop     # terminal 2, in memory
+```
+
+With Redis and Postgres, use `run` in place of `demo --shop`. Set `WEBSITE_ENGAGEMENT_ID=eng_shop_c` in `.env`, then create the engagement:
+
+```powershell
+..\.venv\Scripts\python -m app seed-engagement --id eng_shop_c --case-ref TNCCPS/2026/0142 --platform website --target http://127.0.0.1:8770
+```
+
+The browser opens only the engagement's target address. After a stop it does nothing more until an officer checks the page and restarts it. Screenshots, page copies and their SHA-256 hashes are saved in `backend\.browser_agent\<engagement>\evidence`.
 
 ## Telegram bot (Module 1)
 
