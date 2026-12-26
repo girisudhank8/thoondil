@@ -9,8 +9,10 @@ import Evidence from "./pages/Evidence.jsx";
 import Identifiers from "./pages/Identifiers.jsx";
 import Links from "./pages/Links.jsx";
 import SignIn from "./pages/SignIn.jsx";
+import Warnings from "./pages/Warnings.jsx";
 
-const PAGES = { Overview: Dashboard, Links, Conversations, Identifiers, Evidence };
+const PAGES = { Overview: Dashboard, Links, Conversations, Identifiers, Evidence, Warnings };
+const UNFILTERED = new Set(["Warnings"]); // about every chat, whatever the filters say
 const pageFromHash = () => {
   const name = window.location.hash.slice(1);
   return name in PAGES ? name : "Overview";
@@ -63,7 +65,7 @@ function Workspace({ officer, onSignedOut }) {
           <button type="button" onClick={() => signOut().then(onSignedOut).catch((e) => setError(e.message))}>Sign out</button>
         </p>
       </header>
-      {data && (
+      {data && !UNFILTERED.has(page) && (
         <div className="filters">
           <label>Case <select value={filters.caseRef} onChange={set("caseRef")}>
             <option value="">All cases</option>

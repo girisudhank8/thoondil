@@ -46,6 +46,8 @@ export function said({ text, attached = [] }) {
   return text.trim() ? `${text} (${attached.join(", ")})` : attached.join(", ");
 }
 
+export const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
 export const valueKey = (i) => `${i.type}|${i.value_norm}`;
 
 export function applyFilters(data, { caseRef, platform, days }) {

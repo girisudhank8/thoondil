@@ -2,10 +2,9 @@ import { LineChart } from "../components/charts.jsx";
 import { Figure } from "../components/chart-kit.jsx";
 import Lines from "../components/Lines.jsx";
 import {
-  SLOTS, byDay, distinctValues, duration, median, ms, platformName, reasonName, replyTimes, said, stamp, valueKey,
+  SLOTS, byDay, distinctValues, duration, median, ms, platformName, plural, reasonName, replyTimes, said, stamp, valueKey,
 } from "../lib/derive.js";
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export default function Dashboard({ data, open, go }) {
   const { conversations, messages, indicators, drafts, matches } = data;

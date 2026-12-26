@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { applyFilters, byDay, compressedScale, replyTimes, said, sharedValues } from "./derive.js";
+import { wrap } from "./poster.js";
 
 const msg = (conversation_id, kind, at) => ({ conversation_id, kind, at });
 const ind = (conversation_id, type, value_norm, slot) => ({ conversation_id, type, value_norm, slot, at: "2026-12-20T10:00:00Z" });
@@ -81,4 +82,11 @@ test("a message without text says what was sent", () => {
   assert.equal(said({ text: "", attached: ["Photo"] }), "Photo");
   assert.equal(said({ text: "Scan this", attached: ["Photo"] }), "Scan this (Photo)");
   assert.equal(said({ text: "Hello" }), "Hello");
+});
+
+test("poster text wraps at words, and a word wider than the poster keeps its own row", () => {
+  const fits = (s) => s.length <= 10;
+  assert.deepEqual(wrap("Never pay to  get a job", fits), ["Never pay", "to get a", "job"]);
+  assert.deepEqual(wrap("a verylongwordindeed b", fits), ["a", "verylongwordindeed", "b"]);
+  assert.deepEqual(wrap("", fits), []);
 });

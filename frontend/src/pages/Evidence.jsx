@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { checkPack, createPack, getPacks } from "../api/client.js";
 import { Empty } from "../components/chart-kit.jsx";
 import { platformName, stamp } from "../lib/derive.js";
+import { save } from "../lib/save.js";
 
 const VERDICT = {
   intact: ["good", "✓ Not changed", "This is exactly the pack that was made here."],
@@ -9,13 +10,6 @@ const VERDICT = {
   unknown: ["warn", "? Not in our records", "The file is consistent, but this system has no record of making it."],
 };
 const short = (hash) => `${hash.slice(0, 12)}…`;
-
-function save(blob, name) {
-  const url = URL.createObjectURL(blob);
-  const a = Object.assign(document.createElement("a"), { href: url, download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function Checker() {
   const [result, setResult] = useState(null); // {name, busy} | {name, error} | {name, status, problems, pack}

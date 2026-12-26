@@ -171,7 +171,31 @@ mark.shared { background: var(--shared-wash); border-color: var(--shared); }
 .result.bad { border-color: var(--bad); } .result.bad strong { color: var(--bad); }
 .result.warn { border-color: var(--warn); } .result.warn strong { color: var(--warn); }
 
+.warnings { display: grid; grid-template-columns: 15rem minmax(0, 1fr) minmax(0, 24rem); gap: 1.1rem; align-items: start; }
+.scam-list { display: grid; gap: 0.5rem; }
+.scam-list button { width: 100%; display: grid; gap: 0.1rem; text-align: left; background: var(--panel); color: var(--ink); border: 0; border-left: 6px solid transparent; border-radius: 6px; padding: 0.7rem 0.9rem; font-weight: 400; }
+.scam-list button:hover { background: #f4f8f9; }
+.scam-list button[aria-pressed="true"] { border-left-color: var(--ink); }
+.scam-list span { font-size: 0.92rem; color: var(--muted); }
+.scam-list .new { color: var(--warn); } .scam-list .done { color: var(--good); }
+.editor { display: grid; gap: 0.8rem; }
+.editor label { display: grid; gap: 0.2rem; font-weight: 550; }
+.editor input, .editor textarea { font-weight: 400; width: 100%; }
+textarea { font: inherit; color: inherit; line-height: 1.45; border: 1px solid var(--rule-strong); border-radius: 4px; padding: 0.4rem 0.5rem; resize: vertical; }
+.langs { display: flex; gap: 0.4rem; }
+.langs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.poster { width: 100%; display: block; border-radius: 6px; }
+.approved li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.6rem 2rem; padding: 0.8rem 0; border-top: 1px solid var(--rule); }
+.approved li:first-child { border-top: 0; }
+.approved li > div:first-child { display: grid; min-width: 0; flex: 1 1 20rem; }
+.actions { display: grid; gap: 0.4rem; }
+.actions span { display: grid; grid-template-columns: 4.5rem auto auto; gap: 0.5rem; align-items: center; }
+
 @media (max-width: 1080px) {
+  .warnings { grid-template-columns: minmax(0, 1fr); }
+  .scam-list { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+  .scam-list button { height: 100%; align-content: start; }
+  .poster { max-width: 28rem; }
   .threads { grid-template-columns: 1fr; }
   .thread-list { display: flex; overflow-x: auto; }
   .thread-list button { white-space: nowrap; }
