@@ -191,6 +191,18 @@ textarea { font: inherit; color: inherit; line-height: 1.45; border: 1px solid v
 .actions { display: grid; gap: 0.4rem; }
 .actions span { display: grid; grid-template-columns: 4.5rem auto auto; gap: 0.5rem; align-items: center; }
 
+.roles { display: grid; gap: 1.4rem; }
+.roles .note { margin-bottom: 0.4rem; }
+.roles table { table-layout: fixed; min-width: 44rem; }
+.roles tbody th { position: static; color: var(--ink); }
+.roles tbody th small { display: block; color: var(--muted); font-weight: 400; }
+.roles td b { display: block; font-weight: 550; }
+.roles td.main b { font-weight: 700; }
+.roles td.none { color: var(--muted); }
+.roles q, .roles summary { color: var(--muted); font-size: 0.92rem; overflow-wrap: anywhere; }
+.roles summary { cursor: pointer; }
+.roles details ul { display: grid; gap: 0.3rem; margin-top: 0.3rem; }
+
 .setup { display: grid; gap: 0.9rem; margin-top: 1rem; }
 .setup .scam-list { grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); }
 .setup .scam-list button { background: var(--page); align-content: start; }

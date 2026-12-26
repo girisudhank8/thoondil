@@ -21,7 +21,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.api import (
-    check, conversations, dashboard, drafts, engagements, evidence, lessons, personas, practice, suspects, training, warnings,
+    check, conversations, dashboard, drafts, engagements, evidence, lessons, personas, practice, roles, suspects, training, warnings,
 )
 from app.api import meta as meta_api
 from app.api.deps import Console, utcnow
@@ -45,7 +45,7 @@ def create_app(
         personas=RedisPersonaStore(r), lessons=RedisLessonStore(r),
     )
     for module in (meta_api, engagements, personas, conversations, drafts, lessons, practice, suspects, dashboard,
-                   evidence, warnings, training, check):
+                   evidence, warnings, training, roles, check):
         app.include_router(module.router)
     app.mount("/", StaticFiles(directory=CONSOLE_DIR, html=True), name="console")
     return app

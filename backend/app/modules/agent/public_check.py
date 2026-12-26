@@ -208,11 +208,11 @@ def check_message(text: str) -> CheckResult:
     return CheckResult(
         verdict=verdict, scam_type=scam if known else "unknown",
         title={"en": SCAMS[scam].en[0], "ta": SCAMS[scam].ta[0]} if known else None,
-        signs=[Sign(kind=kind, quote=_quote(m), en=SIGNS[kind].label[0], ta=SIGNS[kind].label[1]) for kind, m in found.items()],
+        signs=[Sign(kind=kind, quote=quote(m), en=SIGNS[kind].label[0], ta=SIGNS[kind].label[1]) for kind, m in found.items()],
         advice=Advice(en=[a[0] for a in advice], ta=[a[1] for a in advice]), footer=FOOTER)
 
 
-def _quote(m: re.Match[str]) -> str:
+def quote(m: re.Match[str]) -> str:
     """The matched words with a little of what is around them on the same line."""
     before = m.string[:m.start()].rpartition("\n")[2][-25:]
     after = m.string[m.end():].partition("\n")[0][:25]

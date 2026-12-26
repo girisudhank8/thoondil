@@ -151,3 +151,23 @@ export function compressedScale(times, from, to) {
   });
   return (time) => from + (total ? at.get(ms(time)) / total : 0.5) * (to - from);
 }
+
+export const ROLES = [["recruits", "Recruits"], ["collects", "Collects money"], ["threatens", "Threatens"]];
+
+/** The role an account shows most often, or null when none stands out. */
+export function mainRole(evidence) {
+  const [first, second] = ROLES.map(([role]) => role).sort((a, b) => evidence[b].length - evidence[a].length);
+  return evidence[first].length > evidence[second].length ? first : null;
+}
+
+/** The groups from /api/dashboard/roles, cut down to the chats and messages the filters show. */
+export function rolesInView(gangs, data) {
+  const chats = new Set(data.conversations.map((c) => c.conversation_id));
+  const messages = new Set(data.messages.map((m) => m.message_id));
+  return gangs.flatMap((gang) => {
+    const accounts = gang.accounts.filter((m) => m.conversations.some((id) => chats.has(id))).map((m) => ({
+      ...m, evidence: Object.fromEntries(ROLES.map(([role]) => [role, m.evidence[role].filter((e) => messages.has(e.message_id))])),
+    }));
+    return accounts.length ? [{ ...gang, accounts, outside: gang.accounts.length - accounts.length }] : [];
+  });
+}
