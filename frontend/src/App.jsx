@@ -5,11 +5,12 @@ import Logo from "./components/Logo.jsx";
 import { applyFilters, platformName } from "./lib/derive.js";
 import Conversations from "./pages/Conversations.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import Evidence from "./pages/Evidence.jsx";
 import Identifiers from "./pages/Identifiers.jsx";
 import Links from "./pages/Links.jsx";
 import SignIn from "./pages/SignIn.jsx";
 
-const PAGES = { Overview: Dashboard, Links, Conversations, Identifiers };
+const PAGES = { Overview: Dashboard, Links, Conversations, Identifiers, Evidence };
 const pageFromHash = () => {
   const name = window.location.hash.slice(1);
   return name in PAGES ? name : "Overview";
