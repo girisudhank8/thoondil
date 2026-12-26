@@ -105,7 +105,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     from langgraph.checkpoint.postgres import PostgresSaver
 
     settings = Settings()
-    drafter = make_drafter(settings)
+    drafter = make_drafter(settings, wait_out_limits=False)
     try:
         drafter.check_ready()
     except DrafterError as exc:

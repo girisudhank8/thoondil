@@ -69,9 +69,21 @@ def test_short_rate_limit_waits_then_retries():
 
 def test_long_rate_limit_fails_without_waiting():
     sleeps = []
-    with pytest.raises(DrafterError, match="rate limit"):
+    with pytest.raises(DrafterError, match="rate limit") as err:
         groq(lambda _: httpx.Response(429, headers={"retry-after": "3600"}), sleeps=sleeps).draft(TURNS)
-    assert sleeps == []
+    assert sleeps == [] and err.value.retry_after_s == 3600
+
+
+def test_live_agent_never_waits_out_a_limit_itself(monkeypatch):
+    # The runner retries the message later; waiting here would hold up every approval.
+    monkeypatch.setenv("GROQ_API_KEY", KEY)
+    settings, sleeps = Settings(_env_file=None, drafter="groq"), []
+    limited = httpx.MockTransport(lambda _: httpx.Response(429, headers={"retry-after": "7"}))
+    drafter = make_drafter(settings, wait_out_limits=False)
+    drafter._client, drafter._sleep = httpx.Client(transport=limited), sleeps.append
+    with pytest.raises(DrafterError) as err:
+        drafter.draft(TURNS)
+    assert sleeps == [] and err.value.retry_after_s == 7
 
 
 def test_repeated_rate_limit_gives_up():

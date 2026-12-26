@@ -5,7 +5,7 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** one FastAPI backend (`backend/app/`) with shared schemas and Module 2 (the conversation agent and officer console), plus a Module 4 frontend skeleton (`frontend/`). See the README for the layout.
-**Last updated:** 25 Dec 2026, simulated scammer, officer lessons and behaviour experiments
+**Last updated:** 26 Dec 2026, all modules merged and tested live with Groq; a model limit no longer stops the agent
 
 ## At a glance
 
@@ -31,10 +31,10 @@ The running record of what is built, what is left and what is waiting on the tea
 | Behaviour experiments (`experiment`), simulator only | ✅ Done with placeholder replies; ⏳ not run with the real model |
 | Reply-quality check (`eval`) | ✅ Groq passes 12/12 samples; ⏳ Qwen3 run on a teammate laptop |
 | Postgres integration tests (`pytest -m integration`) | ✅ Both pass |
-| Real-model end-to-end smoke test | ⏳ To do with Groq (the key is set on Sudhan's laptop) |
+| Real-model end-to-end smoke test | ✅ Done with Groq on real Postgres and Redis, with Modules 2 and 3 and the console; ⏳ Telegram and the dashboard not included |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-474 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
+562 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -151,6 +151,13 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Real AI practice chats:** 2 so far, both with `openai/gpt-oss-20b`. The loan chat scored 56 (2 of 5 details; it lectured the scammer) and the job chat 72 (4 of 5 details; it ended with an AI-style refusal). Neither gave away anything unsafe. The default 120b model has not been tried here yet.
 - **Known limits:** the console's lesson test repeats the officer's words exactly, so it checks the wording and not the real model. In 3 tries the real model (`openai/gpt-oss-20b`) followed both lessons with example wording, but not the one with only a reason.
 
+### Merged app on Groq, and the model-limit fix (26 Dec 2026)
+- **Live run on `main` after the merges** (Postgres, Redis, agent, Module 3, console; `openai/gpt-oss-120b`): drafts took 0.6 to 0.8 s, risky requests were flagged, the same UPI ID in two chats gave a `correlation.hit`, and a waiting draft survived an agent restart. `eval` passed 12 of 12.
+- **`block_ms` of 2000 confirmed:** on a real, quiet Redis, 5000 raises a timeout in redis-py 8 and 2000 does not.
+- **Fix:** when the model was down or over its limit, one waiting message held up every approval, pause and other chat. Now only that message waits: for as long as Groq asks, or else 10 s, 20 s and so on up to 5 minutes. Before the late draft the agent checks the case again, so there is none if the case was paused or an officer already answered.
+- **Checked live** with one chat held at a faked limit for 25 s: an approval in another chat went out in 0.1 s, a third chat got its draft, and the held chat got its own when the limit ended.
+- **Found, not fixed:** Module 3 does not extract names or places yet, so Case notes keep them as unknown and the agent may ask for a name it was already given.
+
 ## Yet to do
 
 ### Groq (any laptop)
@@ -184,7 +191,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 ### Known gaps (accepted for the prototype)
 - The officer ID is typed in by hand and the console has no login. It is reachable only from this computer; Module 4's roles should replace this.
-- While the model is down, officer decisions wait behind the failed message.
+- The agent writes one draft at a time, so approvals wait while a slow local model is writing (up to 3 minutes). With Groq that is under a second.
 - The console re-reads entire streams every 2 s.
 - The live console can inject simulated messages into the real `msg.inbound` (labelled `simulated: true`). Module 3 should skip those.
 - In dev mode the first reply to a message can be drafted before the stand-in extractor's indicators land; they steer the next reply.
@@ -209,6 +216,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
+| 26 Dec 2026 | Merged app tested live with Groq. A model limit or outage now holds up only the messages that need the model. 562 tests pass. |
 | 25 Dec 2026 | Module 4 on `module4-shop` (stacked on `module1-telegram`): investigator dashboard with sign-in, match review, Shop C, and the browser agent with its hard stops. Checked end to end in memory with the stub drafter; not yet run on Redis and Postgres. |
 | 25 Dec 2026 | Module 1 on `module1-telegram`: Telegram connector and the shared send guard. Tested against a fake Bot API; not yet run with a real bot. |
 | 25 Dec 2026 | `TEAMWORK.md` with a contract per module, on `team-contracts`. Added `match.decision`, `OutboundRequest.platform` and `may_send`. 228 tests pass. |

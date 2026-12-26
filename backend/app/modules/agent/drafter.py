@@ -19,7 +19,12 @@ from app.modules.agent.prompts import PERSONA_DEFAULT, Turn, build_messages, rep
 
 
 class DrafterError(RuntimeError):
-    """The drafter could not produce a reply (model down, timeout, empty output)."""
+    """The drafter could not produce a reply (model down, timeout, empty output).
+    ``retry_after_s``: when the model's host says to try again, if it said so."""
+
+    def __init__(self, message: str, retry_after_s: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
 
 
 class Drafter(Protocol):
@@ -165,11 +170,13 @@ def _groq_reasoning(model: str) -> dict[str, Any]:
 
 class GroqDrafter:
     def __init__(self, model: str, api_key: str, timeout_s: float, persona: str = PERSONA_DEFAULT, *,
+                 max_wait_s: float = GROQ_MAX_WAIT_S,
                  transport: httpx.BaseTransport | None = None,
                  sleep: Callable[[float], None] = time.sleep) -> None:
         self.model_name = model
         self._has_key = bool(api_key)
         self._persona = persona
+        self._max_wait_s = max_wait_s
         self._sleep = sleep
         self._client = httpx.Client(headers={"Authorization": f"Bearer {api_key}"} if api_key else {},
                                     timeout=timeout_s, transport=transport)
@@ -189,8 +196,8 @@ class GroqDrafter:
                 wait = float(resp.headers.get("retry-after", ""))
             except ValueError:
                 wait = GROQ_MAX_WAIT_S
-            if wait > GROQ_MAX_WAIT_S or attempt == GROQ_MAX_RETRIES:
-                raise DrafterError(f"Groq rate limit reached for {self.model_name}; retry after {wait:.0f} s")
+            if wait > self._max_wait_s or attempt == GROQ_MAX_RETRIES:
+                raise DrafterError(f"Groq rate limit reached for {self.model_name}; retry after {wait:.0f} s", wait)
             self._sleep(wait)
         if resp.status_code in (401, 403):
             raise DrafterError(f"Groq refused the key (HTTP {resp.status_code}); check GROQ_API_KEY in backend/.env")
@@ -236,9 +243,12 @@ class GroqDrafter:
                                + ", ".join(sorted(ids)))
 
 
-def make_drafter(settings: Settings) -> Drafter:
+def make_drafter(settings: Settings, *, wait_out_limits: bool = True) -> Drafter:
+    """``wait_out_limits=False`` for the live agent: its runner retries a message later,
+    while a wait here would hold up approvals and every other chat."""
     if settings.drafter == "stub":
         return StubDrafter()
     if settings.drafter == "groq":
-        return GroqDrafter(settings.groq_model, settings.groq_api_key.get_secret_value(), settings.groq_timeout_s)
+        return GroqDrafter(settings.groq_model, settings.groq_api_key.get_secret_value(), settings.groq_timeout_s,
+                           max_wait_s=GROQ_MAX_WAIT_S if wait_out_limits else 0)
     return OllamaDrafter(settings.llm_model, settings.ollama_base_url, settings.llm_timeout_s)

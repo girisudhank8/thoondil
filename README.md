@@ -142,7 +142,7 @@ Groq runs the model on its own servers, so no GPU is needed. **Suspect text and 
    To compare models, change `GROQ_MODEL` (for example to `qwen/qwen3.8-27b`) and run it again.
 3. For the live agent, start Postgres and Redis from the repo root with `docker compose --env-file backend\.env up -d`. Then follow step 4 onwards of the next section, with Groq drafts in place of Qwen3 ones.
 
-Groq limits requests per minute and per day (100 a day per model on the free plan, seen on 25 Dec 2026). If the limit is reached, set `GROQ_MODEL=openai/gpt-oss-20b`: it has its own allowance, and slightly weaker Tanglish. The agent waits out a short limit. When the daily limit is reached it keeps the message and tries again later.
+Groq limits requests per minute and per day (100 a day per model on the free plan, seen on 25 Dec 2026). If the limit is reached, set `GROQ_MODEL=openai/gpt-oss-20b`: it has its own allowance, and slightly weaker Tanglish. When a limit is reached, the message waits and gets its draft when Groq allows it again. Approvals, Pause and other chats go on meanwhile.
 
 ## Teammate laptop (local model through Ollama)
 
