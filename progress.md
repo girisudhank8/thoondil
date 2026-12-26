@@ -242,6 +242,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [x] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_paused`).
 - [ ] **Messages without text (Modules 1, 2 and 4):** photos are now saved as an `attachment` and named on screen. Voice notes are saved too, and the agent answers them. Stickers show as "No text". Decide whether the agent should still draft a reply to those.
 - [ ] **`Attachment.qr` (Modules 1 and 3):** new optional field with the text of each QR code. Details from a code have no `span`, and `source_sha256` is the photo's hash. Vishwak and Abi to confirm.
+- [ ] **`NormalizedMessage.not_kept` (Modules 1 and 2):** new optional list with `photo` or `voice` for a file that could not be saved. Vishwak and Giri to confirm.
 - [ ] **`Attachment.transcript` and `transcribed_by` (Modules 1 and 3):** new optional fields with what the software heard in a voice note, and which model wrote it. Vishwak and Abi to confirm.
 - [ ] **Day 4 contract additions (additive):** `DraftPending.persona` (optional persona id) and the `DraftOutcome` kind `cancelled`.
 - [ ] **`case.control` order (Module 4):** update the engagements table *before* publishing the command. On resume, the agent drafts only if the engagement already reads `active`.
@@ -253,6 +254,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
+| 26 Dec 2026 | Review of PR #12: fixed false alarms and a very slow rule in the public check, evidence packs that left out unreadable records or were too large to check, Telegram messages lost with their file, case numbers allowed in public warnings, and shop QR codes read as a false UPI ID. |
 | 26 Dec 2026 | Public scam check, officer training, gang roles and voice notes added on `updated`. 920 backend and 12 dashboard tests pass. |
 | 26 Dec 2026 | Evidence packs, QR codes in Telegram photos and scam warnings added on `updated`. 690 backend and 10 dashboard tests pass. |
 | 26 Dec 2026 | Merged app tested live with Groq. A model limit or outage now holds up only the messages that need the model. 562 tests pass. |

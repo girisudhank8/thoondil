@@ -1,9 +1,12 @@
 """/api/dashboard/evidence: make a pack, list the packs made, check a file."""
 
+import base64
+import os
+
 import pytest
 
-from app.schemas import topics
-from factories import make_msg, xadd
+from app.schemas import sha256_hex, topics
+from factories import make_msg, make_photo, xadd
 
 BASE = "/api/dashboard/evidence"
 
@@ -46,3 +49,20 @@ def test_an_oversized_upload_is_refused(signed_in, monkeypatch):
 @pytest.mark.parametrize("method, path", [("get", ""), ("post", "/conversations/conv_1"), ("post", "/check")])
 def test_every_route_needs_the_sign_in(client, method, path):
     assert getattr(client, method)(BASE + path).status_code == 401
+
+
+def test_a_pack_with_large_files_can_be_checked(signed_in, r):
+    files = [os.urandom(9_000_000) for _ in range(3)]  # over the 25 MB that used to be the limit
+    for data in files:
+        r.hset("raw:telegram:files", sha256_hex(data), base64.b64encode(data).decode())
+    xadd(r, topics.MSG_INBOUND, make_msg(attachments=[make_photo(data=d) for d in files]))
+    made = signed_in.post(f"{BASE}/conversations/conv_1")
+    checked = signed_in.post(f"{BASE}/check", content=made.content)
+    assert (checked.status_code, checked.json()["status"]) == (200, "intact")
+
+
+def test_a_chat_too_large_for_one_pack_says_so(signed_in, r, monkeypatch):
+    monkeypatch.setattr("app.modules.agent.evidence.MAX_UNPACKED", 10)
+    xadd(r, topics.MSG_INBOUND, make_msg())
+    resp = signed_in.post(f"{BASE}/conversations/conv_1")
+    assert resp.status_code == 413 and "too large" in resp.json()["detail"]

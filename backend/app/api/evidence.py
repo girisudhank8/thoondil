@@ -8,10 +8,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
 from app.api.dashboard import ConsoleDep, Officer
-from app.modules.agent.evidence import PackCheck, PackInfo, check_pack, issued_packs, make_pack
+from app.modules.agent.evidence import MAX_UNPACKED, PackCheck, PackInfo, check_pack, issued_packs, make_pack
 
 router = APIRouter(prefix="/api/dashboard/evidence", tags=["evidence"])
-MAX_UPLOAD = 25_000_000  # bytes
+MAX_UPLOAD = MAX_UNPACKED
 
 
 async def _upload(request: Request, officer: Officer) -> bytes:  # signed in before anything is read
@@ -34,6 +34,8 @@ def create_pack(conversation_id: str, c: ConsoleDep, officer: Officer) -> Respon
         pack = make_pack(c.r, conversation_id, officer_id=officer, at=c.clock())
     except KeyError:
         raise HTTPException(404, "unknown conversation") from None
+    except ValueError as exc:
+        raise HTTPException(413, str(exc)) from None
     return Response(pack.data, media_type="application/zip", headers={
         "Content-Disposition": f'attachment; filename="evidence-{pack.info.pack_id}.zip"'})
 

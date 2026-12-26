@@ -130,9 +130,11 @@ def persona_conflicts(text: str, persona_id: str | None) -> list[str]:
 
 
 # "Please give it", as a request to them. "Naan anuppuren" (I will send) is not one.
-_PLEASE = r"(?:anupp?unga\w*|kudunga\w*|soll?unga\w*|podunga|please|pls)\b"
+_PLEASE = r"(?:anupp?unga\w*|kudunga\w*|soll?unga\w*|podunga|(?:please|pls)(?! wait))\b"
 _PLEASE_TA = r"(?:அனுப்பு|குடு|கொடு|சொல்லு)ங்க"
 _GIVE_ME = r"\b(?:send|give|share|tell|provide)(?: me)?(?: the| your| an?)? "
+# What may come before that "please". "My GPay is not working please" is an excuse, not a request.
+_THEN = r"(?:(?!\b(?:not|no|illa\w*|working|empty|over|full|down|slow|problem|blocked)\b)[^.?!])"
 _PAY_ID = r"(?:upi|gpay|google pay|phonepe|paytm|account (?:number|no|details)|bank (?:account|details))"
 
 # What a reply asks for. Covers the wordings in prompts.EXAMPLE_QUESTIONS and common variants.
@@ -140,7 +142,7 @@ _ASKS: dict[LedgerSlot, re.Pattern[str]] = {
     "payment_identifier": _rx(
         r"\b(?:who|whom|whose|where|which|what|how(?! much| many| long)|enna|en[dt]ha|yaar\w*)\b[^.?!]*\b(?:pay|money|send|upi|gpay|phonepe|account)\b"
         r"|\b(?:pay|money|send|panam|kaasu|deposit|fees?|upi|gpay|phonepe|account)\b[^.?!]*\b(?:who|whom|where|yaar\w*|enga|enna|en[dt]ha)\b"
-        rf"|{_GIVE_ME}{_PAY_ID}\b|\b{_PAY_ID}\b[^.?!]{{0,20}}\b{_PLEASE}|\b{_PAY_ID}(?: id| number)? ?\?"
+        rf"|{_GIVE_ME}{_PAY_ID}\b|\b{_PAY_ID}\b{_THEN}{{0,20}}\b{_PLEASE}|\b{_PAY_ID}(?: id| number)? ?\?"
         r"|\b(?:enga|yaar\w*|edhula)\b[^.?!]*\b(?:pay pann\w*|anupp\w*|poda|katta|transfer pann\w*)num\b"
         r"|(?:பணம்|காசு)[^.?!]*(?:யாரு|எங்க)|(?:எங்க|யாருக்கு)[^.?!]*(?:அனுப்ப|கட்ட|போட)ணும்"
         rf"|(?:UPI|GPay|ஜிபே)[^.?!]*(?:என்ன|எந்த|{_PLEASE_TA})"),
@@ -153,7 +155,7 @@ _ASKS: dict[LedgerSlot, re.Pattern[str]] = {
     "platform_or_website": _rx(
         r"\b(?:which|what|en[dt]ha|enna)\b[^.?!]*\b(?:app|website|site)\b"
         r"|\b(?:app|website|site)\b[^.?!]*\b(?:name|peru|enna)\b"
-        rf"|{_GIVE_ME}(?:\w+ )?(?:link|website|site|url)\b|\b(?:link|website|site)\b[^.?!]{{0,12}}\b(?:irukk?a\b|{_PLEASE})"
+        rf"|{_GIVE_ME}(?:\w+ )?(?:link|website|site|url)\b|\b(?:link|website|site)\b{_THEN}{{0,12}}\b(?:irukk?a\b|{_PLEASE})"
         r"|\bsee (?:your|the) (?:website|site|app)\b|\b(?:is there|do you have|have you got)\b[^.?!]{0,20}\b(?:website|site|app)\b"
         rf"|எந்த (?:ஆப்|வெப்சைட்)|வெப்சைட்[^.?!]*(?:என்ன|இருக்கா)|(?:வெப்சைட்|லிங்க்)[^.?!]*{_PLEASE_TA}"),
     "operator_names": _rx(

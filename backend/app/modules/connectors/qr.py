@@ -22,7 +22,12 @@ def read_qr(data: bytes) -> list[str]:
         with Image.open(io.BytesIO(data), formats=FORMATS) as picture:  # reads the header only
             if picture.width * picture.height > MAX_PIXELS:
                 return []
-            grey = picture.convert("L")
+            if picture.has_transparency_data:  # see-through pixels are often stored as black
+                rgba = picture.convert("RGBA")
+                grey = Image.new("L", rgba.size, 255)
+                grey.paste(rgba.convert("L"), mask=rgba.getchannel("A"))
+            else:
+                grey = picture.convert("L")
         codes = zxingcpp.read_barcodes(grey, formats=zxingcpp.BarcodeFormat.QRCode,
                                        text_mode=zxingcpp.TextMode.Plain)
     except Exception as exc:  # broken pictures raise many different errors, and none may stop the bot

@@ -99,7 +99,7 @@ function Chat({ setup, choices, onNew }) {
               <li key={i} className={t.role === "ai" ? "officer" : "suspect"}>
                 <p>{t.text}</p>
                 {notes.length > 0 && <ul className="reply-notes">{notes.map((n) => (
-                  <li key={n.text} className={n.kind}><span aria-hidden="true">{MARK[n.kind]}</span><span><b>{KIND[n.kind]}:</b> {n.text}</span></li>))}</ul>}
+                  <li key={n.text} className={`note-${n.kind}`}><span aria-hidden="true">{MARK[n.kind]}</span><span><b>{KIND[n.kind]}:</b> {n.text}</span></li>))}</ul>}
               </li>
             );
           })}

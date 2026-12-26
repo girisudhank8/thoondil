@@ -202,7 +202,7 @@ def test_files_that_are_not_packs_are_refused(r, data):
 def test_a_zip_bomb_is_refused_before_it_is_unpacked(r):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("manifest.json", b"0" * 120_000_000)
+        z.writestr("manifest.json", b"0" * 151_000_000)
     with pytest.raises(ValueError, match="large"):
         check_pack(r, out.getvalue())
 
@@ -319,3 +319,32 @@ def test_pictures_are_in_the_pack_and_checked(r):
     assert len(pack(r).info.warnings) == 1
     r.delete("raw:telegram:files")
     assert len(pack(r).info.warnings) == 1
+
+
+@pytest.mark.parametrize("payload, warned", [
+    (lambda p: p[:-5], True),  # nobody can tell whose record this was
+    (lambda p: p.replace('"message_id"', '"x"'), True),
+    (lambda p: p.replace('"message_id"', '"x"').replace("conv_1", "conv_9"), False)])  # clearly another chat's
+def test_a_record_that_cannot_be_read_is_reported(r, payload, warned):
+    seed(r)
+    fields = encode(make_msg("msg_2", "Pay to bad@okaxis"))
+    r.xadd(topics.MSG_INBOUND, {**fields, "payload": payload(fields["payload"])})
+    warnings = pack(r).info.warnings
+    assert any("cannot be read" in w for w in warnings) == warned
+    assert ("cannot be read" in read(pack(r).data, "report.html")) == warned
+
+
+def test_a_file_that_was_never_received_is_reported(r):
+    seed(r)
+    xadd(r, topics.MSG_INBOUND, make_msg("msg_2", "Pay here", not_kept=["photo"]))
+    made = pack(r)
+    assert any("photo" in w and "msg_2" in w for w in made.info.warnings)
+    assert "Photo that could not be saved" in read(made.data, "report.html")
+
+
+def test_a_pack_that_could_not_be_checked_is_never_made(r, monkeypatch):
+    seed(r)
+    monkeypatch.setattr("app.modules.agent.evidence.MAX_UNPACKED", 1000)
+    with pytest.raises(ValueError, match="too large"):
+        pack(r)
+    assert issued_packs(r) == []

@@ -149,6 +149,8 @@ def test_an_ordinary_question_is_understood(slot, text):
     "How many hours daily?", "Naan GPay use pannuven", "I got a link yesterday also", "My name is Mani", "En peru Mani",
     "I am from Trichy", "The app is not opening", "சரி சார், கொஞ்சம் நேரம் ஆகும்", "My friend also got this number",
     "Aadhaar photo ippo illa", "OTP innum varala", "How much money will I earn?", "Site is slow today",
-    "Bank ku poganum, wait please", "I will send money tomorrow", "Enga amma pay pannuvanga", "Who gave my number?"])
+    "Bank ku poganum, wait please", "I will send money tomorrow", "Enga amma pay pannuvanga", "Who gave my number?",
+    "My GPay is not working, please wait", "UPI limit over please wait", "My bank account is empty please", "Website not open pls",
+    "GPay slow, please wait"])
 def test_ordinary_talk_is_not_a_question_for_details(text):
     assert asked_slots(text) == []

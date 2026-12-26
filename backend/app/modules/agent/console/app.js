@@ -222,13 +222,19 @@ function renderTranscript() {
   $("transcript-empty").textContent = state.selected ? "No messages yet." : "Select a conversation.";
 
   const wasAtBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  // moved into the new list rather than made again, so a voice note keeps playing
+  const players = new Map([...list.querySelectorAll("audio")].map((a) => [a.getAttribute("src"), a]));
+  const player = (src) => {
+    const old = players.get(src);
+    players.delete(src);
+    return old || el("audio", { controls: "", preload: "none", "aria-label": "Voice note", src });
+  };
   list.replaceChildren(
     ...state.transcript.map((item) =>
       el("li", { class: `bubble-row ${item.kind}` },
         el("div", { class: "bubble" }, item.text,
           ...(item.attached || []).map((a) => el("div", { class: "attached" }, a)),
-          ...(item.voice || []).map((sha) => el("audio", { controls: "", preload: "none", "aria-label": "Voice note",
-            src: `/api/conversations/${encodeURIComponent(state.selected)}/voice/${sha}` }))),
+          ...(item.voice || []).map((sha) => player(`/api/conversations/${encodeURIComponent(state.selected)}/voice/${sha}`))),
         el("div", { class: "bubble-meta" },
           ({ suspect: "Suspect", ai: "AI (approved)", investigator: "Officer (manual)" })[item.kind] || item.kind,
           "·",

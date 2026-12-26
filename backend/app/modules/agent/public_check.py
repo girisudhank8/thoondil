@@ -10,7 +10,7 @@ The rules add up warning signs, so the answer can be wrong either way. It never 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Literal, NamedTuple
 
 from pydantic import BaseModel
@@ -28,10 +28,18 @@ def _rx(pattern: str) -> re.Pattern[str]:
     return re.compile(pattern, re.IGNORECASE)
 
 
-_SECRET = r"(?:otp|one[- ]time password|verification code|\d[- ]digit (?:code|number)|(?:upi |atm |card |m-?)?pin|cvv|password|ஓடிபி|கடவுச்சொல்)"
-_GIVE = r"(?:send|reply with|tell|share|give|forward|provide|need|anupp?\w*|soll?u\w*|kudu\w*|சொல்ல\w*|சொல்லு\w*|அனுப்பு?\w*|கொடு\w*)"
-_NOT = r"(?<!not )(?<!n't )(?<!n’t )(?<!never )(?<!not to )"
-_ASKS_SECRET = _rx(rf"{_NOT}{_GIVE}\b[^.\n]{{0,40}}{_SECRET}|{_SECRET}[^.\n]{{0,40}}?{_NOT}{_GIVE}")
+# whole words: "pin" is also in "shopping", and a PIN code is part of an address
+_SECRET = (r"(?:\b(?:otp\w{0,4}|one[- ]time password|verification code|\d[- ]digit (?:code|number)|(?:(?:upi|atm|card|m)[ -]?)?pins?(?! ?code)"
+           r"|cvv|passwords?)\b|ஓடிபி|கடவுச்சொல்)")
+_GIVE = (r"(?:\b(?:send|reply with|tell|share|give|forward|provide|need|anupp?\w{0,12}|soll?[ua]\w{0,12}|kudu\w{0,12})\b"
+         r"|சொல்ல\w*|சொல்லு\w*|அனுப்பு?\w*|கொடு\w*)")
+_ASKS_SECRET = _rx(rf"(?P<give>{_GIVE})[^.\n]{{0,40}}?{_SECRET}|{_SECRET}[^.\n]{{0,40}}?(?P<give2>{_GIVE})")
+# "Never ask you to share", "do not disclose or share": only words that carry the "not" on to the verb may come between.
+_TOLD_NOT_TO = _rx(r"(?P<no>\b(?:not|dont|never|cannot|nobody|no one|no bank)\b|n['’]t\b)"
+                   r"(?: (?:ever|please|asks?|asking|requests?|call|contact|message|and(?= ask)|you|to|or|for|your|the|this|it|otp|pin|cvv|password)\b"
+                   r"| (?:disclose|reveal|share|send|give|tell|provide|forward|enter|write|post|type)\b,?){0,10} $")
+_IF_NOT = _rx(r"\bif (?:you|u)(?: do| did| can)? ?$")  # "if you do not send it" is a threat
+_REFUSED_AFTER = _rx(r"\S*(?:ாதீ|ாதே|ாதிங்|a(?:th|dh)(?:ee|i|e))|\S*(?: \S+)? (?:வேண்டாம்|கூடாது|vendaa?m|venaa?m|kooda\w*|panna(?:th|dh)\w*)")
 # A sender who writes the code already knows it, so the message is not asking for it.
 _HAS_CODE = _rx(r"\b\d{4,8} (?:is|as)\b[^.\n]{0,30}\b(?:otp|code|password)\b"
                 r"|\b(?:otp|(?<!qr )code)\b(?: (?:for|to)\b[^.\n]{0,30}?)?(?: is|:| -)? ?\d{4,8}\b")
@@ -48,13 +56,15 @@ _EARN_DAILY = _rx(r"\bearn\w*\b[^.\n]{0,40}\b(?:per day|a day|daily|per task|eve
 _AUTHORITY = _rx(r"\b(?:cbi|rbi|police|cyber ?(?:cell|crime)|customs|trai|narcotics|enforcement directorate|income tax)\b"
                  r"[^\n]{0,150}\b(?:money laundering|illegal|drugs|your (?:name|number|aadhaa?r) (?:is|was) (?:used|linked)|case (?:is )?filed|fir)\b")
 _APK = _rx(r"\b(?:install|download|open)\b[^.\n]{0,40}\bapk\b|\.apk\b")
-_CUT = r"(?:block\w*|disconnect\w*|suspend\w*|deactivat\w*|power cut|முடக்க\S*|துண்டிக்க\S*)"
+# the endings are limited because "blockblockblock..." took seconds to check
+_CUT = r"(?:block\w{0,12}|disconnect\w{0,12}|suspend\w{0,12}|deactivat\w{0,12}|power cut|முடக்க\S{0,12}|துண்டிக்க\S{0,12})"
 _NOW = r"(?:today|tonight|immediately|now|within|24 hours|இன்றே|இன்னைக்கு|உடனே|இல்லனா)"
 _CUT_OFF = _rx(rf"{_CUT}[^.\n]{{0,60}}{_NOW}|{_NOW}[^.\n]{{0,60}}{_CUT}")
 _HURRY = _rx(r"\b(?:today|tonight) (?:only|last)\b|\blast (?:chance|date|day|warning)\b|\bfinal warning\b|\burgent\w*|\bwithin \d+ (?:min|hour)\w*"
              r"|\bseats? (?:are |is )?(?:closing|only)\b|\bimmediately\b|\budane\b|உடனே|சீக்கிரம்")
 _PRIZE = _rx(r"\byou(?:'ve| have)? won\b|\b(?:lottery|lucky draw|jackpot|prize|kbc)\b|பரிசு|லாட்டரி")
-_BANK_DETAILS = _rx(rf"{_NOT}{_GIVE}\b[^.\n]{{0,30}}\b(?:bank|account|card) (?:details|number)\b")
+_BANK_DETAILS = _rx(rf"(?P<give>{_GIVE})[^.\n]{{0,30}}\b(?:bank|account|card) (?:details|number)\b")
+_AT_THE_DOOR = _rx(r"\b(?:delivery|driver|rider|courier|technician)\b")
 _VERIFY = _rx(r"\b(?:verify|update|confirm|re-?activate)\b[^.\n]{0,20}\b(?:accounts?|kyc|pan|card|details)\b|KYC புதுப்பி")
 _SCAN_TO_RECEIVE = _rx(r"\b(?:scan|(?:enter|put|type) (?:your |the )?(?:upi )?pin)\b[^\n]{0,60}\b(?:receive|get|claim|cashback|refund|credited|win)\b"
                        r"|\b(?:receive|get|claim|cashback|refund)\b[^\n]{0,40}\b(?:scan|enter (?:your |the )?(?:upi )?pin)\b")
@@ -82,8 +92,25 @@ def _alert(kind: str) -> Callable[[str], re.Match[str] | None]:
     return find
 
 
+def _requests(rx: re.Pattern[str], text: str) -> Iterator[re.Match[str]]:
+    """Where the text asks for something, leaving out "never share your OTP" and the like."""
+    at = 0
+    while m := rx.search(text, at):
+        start, at = m.span(m.lastgroup)
+        no = _TOLD_NOT_TO.search(text, max(0, start - 100), start)
+        if not (no and not _IF_NOT.search(text, 0, no.start()) or _REFUSED_AFTER.match(text, start)):
+            yield m
+
+
 def _asks_secret(text: str) -> re.Match[str] | None:
-    return None if _HAS_CODE.search(text) else _ASKS_SECRET.search(text)
+    codes = [c.span() for c in _HAS_CODE.finditer(text)]
+    for m in _requests(_ASKS_SECRET, text):
+        if any(start < m.end() and m.start() < end for start, end in codes):
+            continue  # the code is in the message, so they are not asking for it
+        if codes and _AT_THE_DOOR.search(re.split(r"[.\n]", text[m.start():], maxsplit=1)[0]):
+            continue  # "Your OTP is 4821. Share this OTP with the delivery agent"
+        return m
+    return None
 
 
 # Most serious first; that is also the order of the advice.
@@ -113,7 +140,7 @@ SIGNS: dict[str, SignRule] = {
                             ("No real investment can promise a profit.", "உண்மையான எந்த முதலீடும் லாபத்தை உறுதி செய்ய முடியாது.")),
     "prize": SignRule(3, _PRIZE.search, ("Says you won a prize", "பரிசு விழுந்ததாகச் சொல்கிறார்கள்"),
                       ("You cannot win a lottery you did not enter.", "நீங்கள் கலந்துகொள்ளாத போட்டியில் பரிசு விழாது.")),
-    "bank_details": SignRule(2, _BANK_DETAILS.search, ("Asks for bank or card details", "வங்கி அல்லது கார்டு விவரம் கேட்கிறார்கள்"),
+    "bank_details": SignRule(2, lambda text: next(_requests(_BANK_DETAILS, text), None), ("Asks for bank or card details", "வங்கி அல்லது கார்டு விவரம் கேட்கிறார்கள்"),
                              ("Do not send bank or card details in a chat.", "வங்கி, கார்டு விவரங்களை மெசேஜில் அனுப்பாதீர்கள்.")),
     "new_number": SignRule(2, _NEW_NUMBER.search,
                            ("Someone you know with a new number asks for money", "தெரிந்தவர் போல் புதிய எண்ணில் இருந்து பணம் கேட்கிறார்கள்"),

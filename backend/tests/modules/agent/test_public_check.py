@@ -34,6 +34,12 @@ SCAMS = {
     "reply_password": "We noticed a login from Delhi. If not you, reply with your password to secure account",
     "custody": "Your son is in our custody in a drugs case. Transfer 2 lakh to settle",
     "job_tamil": "வீட்டிலிருந்தே வேலை. தினமும் 5000 சம்பாதிக்கலாம். பதிவுக் கட்டணம் 500",
+    "otp_and_a_code": "Send me the OTP you just got. Ref code 48213",
+    "otp_and_a_code_2": "Use code 5678 to register. Then share the OTP you received",
+    "otp_and_a_code_3": "Send me the OTP you got, ref code 48213",
+    "otp_or_else": "If you do not share the OTP your account is closed",
+    "otp_secret": "Do not tell anyone, send me the OTP",
+    "upi_pin": "Enter amount and share your UPI PIN with me",
     "power_tamil": "உங்கள் மின் இணைப்பு இன்று இரவு துண்டிக்கப்படும். உடனே 9876543210 அழைக்கவும்",
 }
 GENUINE = {
@@ -54,6 +60,16 @@ GENUINE = {
     "interview": "Interview on Monday 10 am for the accounts job at our Coimbatore office. Bring your resume.",
     "school": "School fees for term 3 must be paid before 10 Jan at the school office.",
     "tamil": "அம்மா, நான் வீட்டுக்கு வர லேட் ஆகும்",
+    "shopping": "I need to go shopping tomorrow",
+    "opinion": "Please share your opinion about the movie",
+    "helping": "Thanks for helping, send me the photos",
+    "pin_code": "Please send your address with pin code",
+    "bank_advice": "Please do not disclose or share your OTP with anyone. - SBI",
+    "bank_advice_2": "Bank staff will never ask you to share your OTP",
+    "bank_advice_3": "We will never call you and ask you to share your bank account details or PIN",
+    "bank_advice_tamil": "ஓடிபி எண்ணை யாரிடமும் சொல்லாதீர்கள்",
+    "bank_advice_tanglish": "OTP yaarukum anuppa vendam",
+    "parcel_otp": "Your parcel OTP is 4821. Share this OTP with the delivery agent.",
 }
 
 
@@ -111,7 +127,8 @@ def test_every_sign_has_both_languages():
             assert en and any("\u0b80" <= ch <= "\u0bff" for ch in ta)
 
 
-@pytest.mark.parametrize("text", ["a." * 1500, "send " * 600, "loan " * 600, "9" * 3000, "@a" * 1500, "otp" + " x" * 1490])
+@pytest.mark.parametrize("text", ["a." * 1500, "send " * 600, "loan " * 600, "9" * 3000, "@a" * 1500, "otp" + " x" * 1490,
+                                  "block" * 600, "disconnect" * 300, "முடக்க" * 500, "do not share " * 230, "otp send " * 330])
 def test_hostile_text_is_answered_quickly(text):
     start = time.perf_counter()
     check_message(text)

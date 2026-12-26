@@ -73,3 +73,17 @@ def test_a_repeated_code_or_message_gives_each_detail_one_id(r):
     events, _ = handle(r, ProfilingService(r, Index()), msg, msg)
     ids = [[i.indicator_id for i in e.indicators] for e in events]
     assert ids[0] == ids[1] and len(set(ids[0])) == len(ids[0]) == 3
+
+
+EMV = "00020101021126330010A0000005240115Merchant@okaxis5204541153033565802IN5908Merchant6007Chennai63041A2B"
+
+
+def test_a_shop_code_gives_the_payee_inside_it():
+    """BharatQR packs its fields together, so reading it as text gave one long, false UPI ID."""
+    assert found(EMV) == {("upi_id", "merchant@okaxis", "observed"), ("person_name", "merchant", "claim")}
+    assert extract_qr(EMV)[0][:3] == ("qr_payload", EMV, EMV)
+
+
+@pytest.mark.parametrize("payload", ["000201", "0002012699", "000201xx", EMV[:40], "00020126220010A0000005240104abcd"])
+def test_a_broken_shop_code_gives_no_id(payload):
+    assert found(payload) == set()

@@ -32,6 +32,7 @@ NOT_MATCHED = {"qr_payload", "person_name"}
 # All we take from a voice note. A speech model splits and misspells names, so "quickdeals at okaxis"
 # came out as the UPI ID deals@okaxis, which could be a stranger's.
 SPOKEN = {"phone", "bank_account"}
+VOICE_CAVEAT = "Listen to the voice note first: software wrote this number down, and one wrong digit points to a stranger. "
 
 
 class ProfilingService:
@@ -80,14 +81,17 @@ class ProfilingService:
             if m.author_role == "suspect":
                 accounts.setdefault(m.conversation_id, m.sender.display_name or m.sender.handle
                                     or m.sender.platform_user_id)
-        shared = dict.fromkeys(
-            i.indicator_id for _, e in read_topic(self._r, topics.INDICATORS_EXTRACTED, IndicatorsExtracted)
-            for i in e.indicators if i.conversation_id in hit.conversations
-            and (i.type, i.value_norm) == (hit.type, hit.value_norm))
+        seen = {i.indicator_id: i for _, e in read_topic(self._r, topics.INDICATORS_EXTRACTED, IndicatorsExtracted)
+                for i in e.indicators if i.conversation_id in hit.conversations
+                and (i.type, i.value_norm) == (hit.type, hit.value_norm)}
         meaning, score = MEANING[hit.type]
+        weak, caveat = hit.strength == "weak", hit.caveat
+        written = {i.conversation_id for i in seen.values() if not i.detector.startswith("voice.")}
+        if {i.conversation_id for i in seen.values()} - written:  # one side was only ever heard
+            weak, score, caveat = True, 0.6, VOICE_CAVEAT + caveat
         a, b = (Endpoint(conversation_id=c, account=accounts.get(c, c)) for c in hit.conversations)
         return CorrelationHit(
             hit_id=hit.hit_id, case_ref=case_ref, a=a, b=b, meaning=meaning, score=score,
-            strength="weak" if hit.strength == "weak" else "exact", caveat=hit.caveat,
-            shared=[SharedItem(type=hit.type, value=hit.value_norm, indicator_ids=list(shared),
+            strength="weak" if weak else "exact", caveat=caveat,
+            shared=[SharedItem(type=hit.type, value=hit.value_norm, indicator_ids=list(seen),
                                specificity=score)])

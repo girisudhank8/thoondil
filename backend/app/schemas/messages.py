@@ -54,6 +54,7 @@ class NormalizedMessage(WireModel):
     text: str = ""
     links: list[str] = []
     attachments: list[Attachment] = []
+    not_kept: list[Literal["photo", "voice"]] = []  # files they sent that we could not save
     raw_ref: str | None = None
     raw_sha256: Sha256Hex | None = None
     chain_seq: int | None = None

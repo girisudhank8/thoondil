@@ -66,7 +66,7 @@ The `draft.*` streams are internal to Module 2 and the console.
   - `check_outbound_text(request.text).verdict == "send"`
   - this `request_id` has not been sent already
   - the conversation is one the suspect started
-- Save a photo as an `attachment`: `ref` to the stored file, its `sha256`, and the text of any QR code in `qr`. Save a voice note the same way, with what the software heard in `transcript` and its model in `transcribed_by`. Never put that in `text`, and never lose the message because a file failed.
+- Save a photo as an `attachment`: `ref` to the stored file, its `sha256`, and the text of any QR code in `qr`. Save a voice note the same way, with what the software heard in `transcript` and its model in `transcribed_by`. Never put that in `text`, and never lose the message because a file failed: put `photo` or `voice` in `not_kept` instead.
 - Publish a `DeliveryReceipt` for every request you handle: `sent`, `failed` or `rejected_by_guard`, with a `reason` if it was not sent.
 
 **You decide:** the Telegram library, polling or webhook, retries, how you store raw messages and hashes, your adapter design, your file layout.

@@ -1,5 +1,6 @@
 """Who seems to recruit, collect money or threaten, and which accounts belong together."""
 
+import time
 from datetime import datetime, timezone
 
 import pytest
@@ -134,3 +135,9 @@ def test_the_demo_case(r):
     assert sorted(m.account for g in rest for m in g.accounts) == ["Karthik Trading Tips", "Quick Loan Approval"]
     loan = next(m for g in rest for m in g.accounts if m.account == "Quick Loan Approval")
     assert loan.evidence["threatens"] and loan.evidence["collects"]
+
+
+def test_a_hostile_message_does_not_hold_up_the_links_page():
+    start = time.perf_counter()
+    roles_in(("block" * 900)[:4096])  # the longest message Telegram allows
+    assert time.perf_counter() - start < 1

@@ -70,7 +70,7 @@ class FakeTelegram:
             content = self.files[path.rsplit("/", 1)[-1]]
             return content if isinstance(content, httpx.Response) else httpx.Response(200, content=content)
         method, body = path.rsplit("/", 1)[-1], json.loads(request.content or b"{}")
-        result = {"getMe": {"id": 99}, "getFile": {"file_path": f"photos/{body.get('file_id')}"},
+        result = {"getMe": {"id": 99}, "getFile": {} if body.get("file_id") == "gone" else {"file_path": f"photos/{body.get('file_id')}"},
                   "getUpdates": [u for u in self.updates if u["update_id"] >= body.get("offset", 0)]}[method]
         return httpx.Response(200, json={"ok": True, "result": result})
 
@@ -114,7 +114,7 @@ def test_other_files_are_never_downloaded(r):
 
 def test_a_photo_that_cannot_be_fetched_does_not_lose_the_message(r):
     msg, _ = receive(r, {**photo(("big", 100, 800)), "caption": "Scan and pay"}, big=httpx.Response(404))
-    assert (msg.text, msg.attachments) == ("Scan and pay", [])
+    assert (msg.text, msg.attachments, msg.not_kept) == ("Scan and pay", [], ["photo"])
 
 
 def test_a_download_stops_at_the_size_limit(r):
@@ -126,3 +126,36 @@ def test_a_download_stops_at_the_size_limit(r):
 def test_the_token_is_not_in_a_download_error(r, caplog):
     receive(r, photo(("big", 100, 800)), big=httpx.Response(500))
     assert "TOKEN" not in caplog.text
+
+
+def test_an_answer_without_a_file_path_does_not_lose_the_message(r):
+    """Telegram leaves file_path out when it cannot offer the file."""
+    msg, _ = receive(r, {**photo(("gone", 100, 800)), "caption": "Pay here now"})
+    assert (msg.text, msg.attachments, msg.not_kept) == ("Pay here now", [], ["photo"])
+
+
+@pytest.mark.parametrize("limit", ["MAX_CHAT_BYTES", "MAX_ALL_BYTES"])
+def test_one_sender_cannot_fill_the_storage(r, monkeypatch, limit):
+    monkeypatch.setattr(f"app.modules.connectors.telegram.{limit}", 150)
+    tg = FakeTelegram({"one": b"a" * 100, "two": b"b" * 100})
+    api = BotApi("TOKEN", httpx.Client(transport=httpx.MockTransport(tg)), sleep=lambda s: None)
+    connector = TelegramConnector(r, api, ROW, clock=lambda: T0)
+    for n, name in enumerate(["one", "two", "one"], 1):  # the last one is already stored and takes no more room
+        tg.updates.append({"update_id": n, "message": {
+            "message_id": n, "date": 1766570400, "chat": {"id": 555, "type": "private"},
+            "from": {"id": 555, "is_bot": False, "first_name": "HR"}, **photo((name, 100, 800))}})
+        connector.poll()
+    msgs = [decode(f, NormalizedMessage) for _, f in r.xrange(topics.MSG_INBOUND)]
+    assert [(len(m.attachments), m.not_kept) for m in msgs] == [(1, []), (0, ["photo"]), (1, [])]
+
+
+@pytest.mark.parametrize("background", ["transparent", "palette"])
+def test_a_code_on_a_transparent_background_is_read(background):
+    code = Image.open(io.BytesIO(qr_image(UPI_QR))).convert("L").point(lambda v: 255 if v > 128 else 0)
+    black = Image.new("L", code.size, 0)
+    picture = Image.merge("RGBA", [black, black, black, code.point(lambda v: 255 - v)])
+    if background == "palette":
+        picture = picture.quantize(2)
+    out = io.BytesIO()
+    picture.save(out, "PNG")
+    assert read_qr(out.getvalue()) == [UPI_QR]

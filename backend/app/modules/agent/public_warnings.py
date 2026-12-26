@@ -233,19 +233,23 @@ def approved_warnings(r: redis.Redis) -> list[PublicWarning]:
 
 # --- keeping case details out ----------------------------------------------------------------
 
-REPORT_SITE = re.compile(r"(?i)\b(?:https?://)?(?:www\.)?cybercrime\.gov\.in\b/?(?![\w.-])")
+REPORT_SITE = re.compile(r"(?i)\b(?:https?://)?(?:www\.)?cybercrime\.gov\.in\b/?(?![\w-]|\.\w)")
+_DATE = re.compile(r"\b(?:\d{1,2}[-./ ]\d{1,2}[-./ ]\d{4}|(?:19|20)\d{2} ?[-–] ?(?:19|20)\d{2})\b")
+_LONG_NUMBER = re.compile(r"\+?\d(?:[ .()-]{0,2}\d){6,}")  # longer than any helpline
+_HANDLE = re.compile(r"(?<![\w.])@(\w{4,})")
 PUBLIC_TYPES = {"agency", "claimed_location"}  # "RBI" and "Chennai" point to nobody
 OWN_WORDS = "\n".join([t for s in SCAMS.values() for t in (*s.en, *s.ta)] + [t for pair in TACTICS.values() for t in pair])
 
 
 def private_details(r: redis.Redis, text: WarningText) -> list[str]:
-    """Payment IDs, numbers and links in the text, and any name the system knows from a case."""
+    """Payment IDs, numbers, handles and links in the text, and any name the system knows from a case."""
     public = REPORT_SITE.sub(" ", "\n".join((text.title, *text.lines)))
     found = [f.value for f in extract(public)]
+    found += _LONG_NUMBER.findall(_DATE.sub(" ", public)) + [m.group() for m in _HANDLE.finditer(public)]
 
     names = set()
     for _, msg in read_topic(r, topics.MSG_INBOUND, NormalizedMessage):
-        names |= {msg.case_ref, msg.sender.display_name, (msg.sender.handle or "").lstrip("@")}
+        names |= {msg.case_ref, msg.sender.display_name, (msg.sender.handle or "").lstrip("@"), *_HANDLE.findall(msg.text)}
     for _, event in read_topic(r, topics.INDICATORS_EXTRACTED, IndicatorsExtracted):
         names |= {i.value for i in event.indicators if i.type not in PUBLIC_TYPES}
     # an account may be called "Job" or "Loan", which our own texts say too

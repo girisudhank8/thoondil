@@ -74,7 +74,7 @@ def test_nothing_heard_leaves_no_transcript(r):
 
 def test_a_recording_that_cannot_be_fetched_does_not_lose_the_message(r):
     msg, _ = receive(r, NOTE, speech=Heard("x"), file=httpx.Response(404))
-    assert (msg.message_id, msg.attachments) == ("msg_tg_99_555_7", [])
+    assert (msg.message_id, msg.attachments, msg.not_kept) == ("msg_tg_99_555_7", [], ["voice"])
 
 
 def test_an_audio_file_counts_but_an_unknown_type_is_never_downloaded(r):
@@ -82,7 +82,9 @@ def test_an_audio_file_counts_but_an_unknown_type_is_never_downloaded(r):
     assert (msg.attachments[0].mime, msg.attachments[0].transcript) == ("audio/mpeg", "hello")
     r.flushall()
     msg, downloads = receive(r, {"audio": {**NOTE["voice"], "mime_type": "text/html"}}, speech=Heard("hello"))
-    assert (msg.attachments, downloads) == ([], [])
+    assert (msg.attachments, msg.not_kept, downloads) == ([], ["voice"], [])
+    msg, downloads = receive(r, {"voice": {**NOTE["voice"], "file_size": 11_000_000}}) if r.flushall() else None
+    assert (msg.attachments, msg.not_kept, downloads) == ([], ["voice"], [])
 
 
 # --- the Groq speech model ---

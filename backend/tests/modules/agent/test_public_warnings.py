@@ -140,3 +140,20 @@ def test_approved_warnings_are_listed_newest_first(r):
     first, second = approve_default(r, s), approve_default(r, s, at=T0 + timedelta(minutes=1))
     assert [w.warning_id for w in approved_warnings(r)] == [second.warning_id, first.warning_id]
     assert (first.simulated, first.scam_type, first.en) == (True, "task_job", default_text("task_job", [], "en"))
+
+
+@pytest.mark.parametrize("leak", ["123456789012", "1234-5678-9012", "987-654-3210", "044-28447701", "@vip_manager01", "vip_manager01", "@someone_else"])
+def test_a_number_or_handle_is_refused_however_it_is_written(r, leak):
+    say(r, "message our manager @vip_manager01 account 1234 5678 9012 call 044-28447701, phone 9876543210")
+    assert private_details(r, WarningText(title="Beware", lines=[f"Do not reply to {leak}."])) != []
+
+
+@pytest.mark.parametrize("line", [
+    "Report it at cybercrime.gov.in.", "Call 1930 at once.", "They ask for Rs 2,00,000 in 24 hours.", "Seen since 26-12-2026.",
+    "Seen in 2025-2026.", "1930-ஐ அழையுங்கள்."])
+def test_ordinary_numbers_and_the_report_site_are_allowed(r, line):
+    assert private_details(r, WarningText(title="Beware", lines=[line])) == []
+
+
+def test_an_address_that_only_starts_like_the_report_site_is_refused(r):
+    assert private_details(r, WarningText(title="Beware", lines=["Go to cybercrime.gov.in.help.com"])) != []

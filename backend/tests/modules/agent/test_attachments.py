@@ -9,6 +9,7 @@ from app.modules.agent.views import conversations, transcript
 from factories import make_msg, make_photo
 
 QR = "upi://pay?pa=quickdeals@okaxis&am=500"
+EMV = "00020126330010A0000005240115merchant@okaxis6304ABCD"
 PAYMENT = "[sent a payment QR code]"
 
 
@@ -18,6 +19,9 @@ PAYMENT = "[sent a payment QR code]"
     (make_msg(text="", attachments=[make_photo("https://x.example")]), "[sent a picture with a QR code]",
      ["Photo with a QR code: https://x.example"]),
     (make_msg(text="", attachments=[make_photo()]), "[sent a picture]", ["Photo"]),
+    (make_msg(text="", attachments=[make_photo(EMV)]), PAYMENT, [f"Photo with a QR code: {EMV}"]),
+    (make_msg(text="Pay here", not_kept=["photo"]), "Pay here\n[sent a picture]", ["Photo that could not be saved"]),
+    (make_msg(text="", not_kept=["voice"]), "[sent a voice note]", ["Voice note that could not be saved"]),
     (make_msg(text="  "), "[sent something without text]", ["No text: a sticker or other file"]),
 ])
 def test_what_each_side_sees(message, model, officer):

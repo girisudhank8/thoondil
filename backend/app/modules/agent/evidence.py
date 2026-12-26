@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import re
 import zipfile
 from collections.abc import Sequence
@@ -37,7 +38,7 @@ from app.schemas import (
 
 PACKS_KEY = "evidence:packs"  # pack_id -> PackInfo JSON
 MAX_FILES = 5_000
-MAX_UNPACKED = 100_000_000  # bytes
+MAX_UNPACKED = 150_000_000  # bytes; no pack is made that is too large to check
 NOT_A_PACK = "This file is not a Thoondil evidence pack."
 IST = timezone(timedelta(hours=5, minutes=30), "IST")
 
@@ -104,16 +105,26 @@ class _Entry(NamedTuple):
     model: WireModel
 
 
-def _collect(r: redis.Redis, conversation_id: str) -> list[_Entry]:
-    """Every entry about the conversation, oldest first."""
+def _may_be_about(payload: str, conversation_id: str) -> bool:
+    try:
+        return json.loads(payload).get("conversation_id") in (None, conversation_id)
+    except (ValueError, AttributeError):
+        return True  # nobody can tell whose it is
+
+
+def _collect(r: redis.Redis, conversation_id: str) -> tuple[list[_Entry], list[str]]:
+    """Every entry about the conversation, oldest first, and a warning for each that cannot be read."""
     found: dict[str, list[_Entry]] = {}
+    warnings = []
     for stream, model in STREAMS:
         found[stream] = []
         for entry_id, fields in r.xrange(stream):
             try:
                 decoded = decode(fields, model)
             except ContractError:
-                continue  # the console and dashboard leave it out too
+                if _may_be_about(fields.get(PAYLOAD_FIELD, ""), conversation_id):
+                    warnings.append(f"Record {entry_id} in {stream} cannot be read. It may belong to this chat, and it is not in the pack.")
+                continue
             found[stream].append(_Entry(stream, entry_id, fields[PAYLOAD_FIELD], decoded))
     mine = [e for e in found[topics.MSG_INBOUND] if e.model.conversation_id == conversation_id]
     engagements = {e.model.engagement_id for e in mine} - {None}
@@ -134,7 +145,7 @@ def _collect(r: redis.Redis, conversation_id: str) -> list[_Entry]:
 
     order = {stream: i for i, (stream, _) in enumerate(STREAMS)}
     entries = [e for group in found.values() for e in group if about(e)]
-    return sorted(entries, key=lambda e: (entry_key(e.entry_id)[0], order[e.stream], entry_key(e.entry_id)[1]))
+    return sorted(entries, key=lambda e: (entry_key(e.entry_id)[0], order[e.stream], entry_key(e.entry_id)[1])), warnings
 
 
 def _stored(r: redis.Redis, ref: str | None, field: str) -> str | None:
@@ -164,6 +175,8 @@ def _originals(r: redis.Redis, inbound: Sequence[NormalizedMessage]) -> tuple[di
         if picture:
             files[_picture_name(att)] = picture
     for msg in inbound:
+        warnings += [f"The {'recording' if kind == 'voice' else 'photo'} in message {msg.message_id} could not be saved when it arrived."
+                     for kind in msg.not_kept]
         if not (msg.raw_ref or "").startswith("redis:"):
             continue  # a web page saved by the browser agent; its hash is in the report
         raw = _stored(r, msg.raw_ref, msg.message_id)
@@ -198,8 +211,8 @@ def _text_checks(inbound: Sequence[NormalizedMessage], events: Sequence[Indicato
 
 
 def make_pack(r: redis.Redis, conversation_id: str, *, officer_id: str, at: datetime) -> Pack:
-    """KeyError when the conversation is unknown."""
-    entries = _collect(r, conversation_id)
+    """KeyError when the conversation is unknown, ValueError when it is too large for one pack."""
+    entries, unread = _collect(r, conversation_id)
     # a connector may publish the same message twice: the record keeps both, the report shows one
     inbound = list({e.model.message_id: e.model for e in reversed(entries)
                     if isinstance(e.model, NormalizedMessage) and e.model.author_role == "suspect"}.values())[::-1]
@@ -213,6 +226,7 @@ def make_pack(r: redis.Redis, conversation_id: str, *, officer_id: str, at: date
         records.append(Record(seq=seq, stream=e.stream, entry_id=e.entry_id, payload=e.payload,
                               sha256=digest, chain=chain))
     originals, warnings = _originals(r, inbound)
+    warnings = unread + warnings
     texts, text_warnings = _text_checks(inbound, [e.model for e in entries if isinstance(e.model, IndicatorsExtracted)])
     warnings += text_warnings
 
@@ -236,6 +250,8 @@ def make_pack(r: redis.Redis, conversation_id: str, *, officer_id: str, at: date
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         for name, content in files.items():
             z.writestr(name, content)
+    if len(files) > MAX_FILES or max(sum(map(len, files.values())), len(out.getvalue())) > MAX_UNPACKED:
+        raise ValueError("this chat is too large for one evidence pack")
     info = PackInfo(**facts, manifest_sha256=sha256_hex(files["manifest.json"]), zip_sha256=sha256_hex(out.getvalue()))
     r.hset(PACKS_KEY, info.pack_id, info.model_dump_json())
     return Pack(out.getvalue(), info)

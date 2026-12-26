@@ -59,6 +59,14 @@ def test_a_number_in_a_voice_note_is_found_and_matched(r):
     assert found.confidence == 0.6  # software can mishear
     [hit] = [decode(f, CorrelationHit) for _, f in r.xrange(topics.CORRELATION_HIT)]
     assert hit.shared[0].type == "phone"
+    assert (hit.strength, hit.score) == ("weak", 0.6)
+    assert "voice note" in hit.caveat and "Listen" in hit.caveat
+
+
+def test_a_number_also_typed_is_not_doubted(r):
+    details(r, make_msg("m1", "9876543210", "a", attachments=[make_voice("Call me on 9876543210")]), make_msg("m2", "Call 9876543210", "b"))
+    [hit] = [decode(f, CorrelationHit) for _, f in r.xrange(topics.CORRELATION_HIT)]
+    assert (hit.strength, hit.score) == ("exact", 0.9)
 
 
 @pytest.mark.parametrize("heard", [

@@ -187,7 +187,7 @@ About the Telegram bot:
 
 - **Start the bot once before you share its link.** In our test, messages sent before its very first start never arrived. After that, Telegram keeps messages for up to 24 hours while the bot is off.
 - **Run it on one computer at a time.** With a second copy running, Telegram keeps cutting both off, and the log says `Conflict`.
-- It handles private chats that the other person started. It reads text, captions, QR codes in photos (JPEG, PNG or WebP) and voice notes, up to 10 MB each. It never downloads other files.
+- It handles private chats that the other person started. It reads text, captions, QR codes in photos (JPEG, PNG or WebP) and voice notes, up to 10 MB each, 100 MB for each chat and 1 GB in all. A file it could not save is shown in the chat and in the evidence pack. It never downloads other files.
 
 ## If something goes wrong
 
