@@ -11,8 +11,10 @@ A suspect messages an account the police control. The AI drafts a reply, and not
 | Conversation agent and officer console | Working: approve, edit, reject, pause, take over, resume, personas |
 | Telegram bot | Working, tested with a real bot |
 | Browser agent for websites | Working on Shop C, a fake job portal we own. It stops at a CAPTCHA, login or payment step |
-| Extraction and matching | Working: UPI IDs, phones, emails, bank accounts, IFSC codes and links |
+| Extraction and matching | Working: UPI IDs, phones, emails, bank accounts, IFSC codes and links, in the text or in a QR code |
 | Investigator dashboard | Working: overview, links, conversations and identifiers |
+| Evidence packs | Working: a ZIP per conversation that shows any later change |
+| Scam warnings | Working: posters in English and Tamil. A Tamil speaker still has to review the wording |
 
 What is not built yet is under [Known limitations](#known-limitations).
 
@@ -56,6 +58,8 @@ This loads an invented case, marked as simulated, into memory. Replies are canne
    ```
 
 3. **Dashboard:** open <http://localhost:5173>. Sign in with any officer ID and the code `thoondil-demo`. Open **Links** to confirm or reject a match.
+   - **Evidence:** make a pack, then drop the ZIP under "Check a pack". Change any file in it and check it again.
+   - **Warnings:** edit and approve a warning, then download its poster.
 4. **Officer console:** open <http://127.0.0.1:8765> and enter an officer ID. Send a simulated suspect message, for example `Pay 500 to quickdeals@okaxis, WhatsApp wa.me/919876543210`, then approve, edit or reject the draft.
 5. Click **Take over** to reply yourself, and **Resume AI** to hand the chat back.
 
@@ -163,7 +167,7 @@ About the Telegram bot:
 
 - **Start the bot once before you share its link.** In our test, messages sent before its very first start never arrived. After that, Telegram keeps messages for up to 24 hours while the bot is off.
 - **Run it on one computer at a time.** With a second copy running, Telegram keeps cutting both off, and the log says `Conflict`.
-- It handles private chats that the other person started, and only text and captions.
+- It handles private chats that the other person started. It reads text, captions and QR codes in photos (JPEG, PNG or WebP, up to 10 MB). It never downloads other files.
 
 ## If something goes wrong
 
@@ -209,13 +213,23 @@ Check reply quality on fixed scam messages, or practise against a simulated scam
 - A match is a lead, not proof of identity.
 - Simulated messages, canned replies and demo mode are labelled on screen.
 
+## Evidence packs
+
+A pack holds a printable report, the records exactly as stored, the original messages and photos, and a page of facts for the certificate under section 63(4) of the Bharatiya Sakshya Adhiniyam, 2023. That page is not the certificate: use the official form and have a legal officer check it.
+
+Every file and record has a SHA-256 hash. The dashboard also keeps the hash of each pack's file list, so it can tell a changed pack from the original.
+
+A pack shows changes made **after** it was created. Someone who controls the Redis server could change records before that, and could change the kept hash too. For real use, store the ZIP hash somewhere else as well, such as the case diary.
+
 ## Known limitations
 
 - Telegram is the only live messaging platform. WhatsApp, Messenger, Instagram and X are not built.
 - The browser agent has been tested on one website, Shop C.
-- There is no investigation report or PDF, CSV or XLSX export yet.
-- Names, places and crypto wallets are not extracted yet.
-- A Telegram photo, sticker or voice note without a caption reaches the officer as a blank message.
+- The evidence report is an HTML page to print or save as PDF. There is no CSV or XLSX export.
+- Names, places and crypto wallets are not extracted from text yet. A name inside a payment QR code is.
+- Stickers and voice notes are not read. The officer sees that something without text arrived.
+- The officer sees what a photo's QR code says, but not the photo itself. The photo is in the evidence pack.
+- QR codes were tested with made-up photos and a stand-in for Telegram, not yet with a real bot.
 - The officer console on port 8765 has no login, so keep that port on this computer. The dashboard has one shared access code.
 
 ## Project layout
