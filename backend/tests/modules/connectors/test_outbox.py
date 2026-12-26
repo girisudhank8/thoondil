@@ -90,6 +90,11 @@ def test_engagement_state_decides_who_may_send(r, platform, state, origin, sent)
     assert bool(platform.sent) is sent
 
 
+def test_error_text_carries_the_platforms_own_words():
+    assert str(SendFailed("platform_refused", "Unauthorized")) == "platform_refused: Unauthorized"
+    assert str(SendFailed("captcha")) == "captcha"
+
+
 def test_platform_failure_carries_its_reason(r, repo, platform):
     platform.fail = SendFailed("captcha")
     deliver(make_outbox(r, repo, platform))
