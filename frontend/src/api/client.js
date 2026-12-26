@@ -36,5 +36,7 @@ export const checkPack = async (file) =>
   (await send("/api/dashboard/evidence/check", { method: "POST", headers: { "Content-Type": "application/zip" }, body: file })).json();
 export const getWarnings = () => request("/api/dashboard/warnings");
 export const approveWarning = (warning) => request("/api/dashboard/warnings", "POST", warning);
+export const getTraining = () => request("/api/dashboard/training");
+export const sendTraining = (chat) => request("/api/dashboard/training", "POST", chat);
 export const controlEngagement = (id, body) =>
   request(`/api/engagements/${encodeURIComponent(id)}/control`, "POST", body);

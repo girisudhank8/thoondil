@@ -9,10 +9,11 @@ import Evidence from "./pages/Evidence.jsx";
 import Identifiers from "./pages/Identifiers.jsx";
 import Links from "./pages/Links.jsx";
 import SignIn from "./pages/SignIn.jsx";
+import Training from "./pages/Training.jsx";
 import Warnings from "./pages/Warnings.jsx";
 
-const PAGES = { Overview: Dashboard, Links, Conversations, Identifiers, Evidence, Warnings };
-const UNFILTERED = new Set(["Warnings"]); // about every chat, whatever the filters say
+const PAGES = { Overview: Dashboard, Links, Conversations, Identifiers, Evidence, Warnings, Training };
+const UNFILTERED = new Set(["Warnings", "Training"]); // not about the filtered chats
 const pageFromHash = () => {
   const name = window.location.hash.slice(1);
   return name in PAGES ? name : "Overview";
