@@ -169,7 +169,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [x] Run `eval --drafter groq` and tune the prompts from the report.
 - [ ] Have a Tamil speaker review the Tamil and Tanglish wording in `prompts.py`.
 
-### Teammate laptop (LLM- and Docker-capable): see the README "Teammate laptop" section
+### Teammate laptop (LLM- and Docker-capable): see "Live system" in the README
 - [ ] `cd frontend; npm install; npm run dev` and check the three skeleton pages load data from the backend.
 - [ ] `docker compose --profile llm up -d` and confirm `qwen3:8b` pulled.
 - [x] Run `pytest -m integration` (Postgres engagement repository; the checkpointer keeps a pending draft across a restart).
