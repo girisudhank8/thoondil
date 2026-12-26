@@ -34,7 +34,7 @@ The running record of what is built, what is left and what is waiting on the tea
 | Real-model end-to-end smoke test | ✅ Done with Groq on real Postgres and Redis, with Modules 2 and 3 and the console; ⏳ Telegram and the dashboard not included |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-587 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
+595 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -209,8 +209,9 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] **OutboundRequest:** Module 2's 8 fields plus `case_ref`, `engagement_id` and `platform` (required, so each connector sends only its own).
 - [ ] **New topics:** `draft.pending` (Module 2 → console and Module 4), `draft.decision` (console and Module 4 → Module 2) and `draft.outcome` (Module 2 → console and Module 4).
 - [ ] **Indicator `type` names (Module 3):** the slot map assumes `upi_id, upi_link, bank_account, ifsc, crypto_wallet, qr_payload, phone, whatsapp_link, telegram_handle, telegram_link, email, url, domain, person_name, company, agency, officer_id, claimed_location`.
-- [ ] **Take-over sends (Module 1):** Module 1's guard must allow `origin: human_manual` requests while an engagement is `taken_over`. If it only allows sends when the engagement is `active`, every officer reply during a take-over is refused. `may_send(state, origin)` in `app.schemas` now implements this rule; Modules 1 and 4 call it.
-- [ ] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_not_active`).
+- [x] **Take-over sends (Module 1):** Module 1's guard must allow `origin: human_manual` requests while an engagement is `taken_over`. If it only allows sends when the engagement is `active`, every officer reply during a take-over is refused. `may_send(state, origin)` in `app.schemas` now implements this rule; Modules 1 and 4 call it.
+- [x] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_paused`).
+- [ ] **Messages without text (Modules 1, 2 and 4):** a photo, sticker or voice note with no caption reaches the officer as a blank message, and the agent still drafts a reply. Decide whether Module 1 saves the file as an `attachment` and the console shows it.
 - [ ] **Day 4 contract additions (additive):** `DraftPending.persona` (optional persona id) and the `DraftOutcome` kind `cancelled`.
 - [ ] **`case.control` order (Module 4):** update the engagements table *before* publishing the command. On resume, the agent drafts only if the engagement already reads `active`.
 - [ ] **`engagements` table:** Module 4 owns it and should replace the provisional `backend/app/models/engagements.sql`.
@@ -222,6 +223,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 | Date | What happened |
 |---|---|
 | 26 Dec 2026 | Merged app tested live with Groq. A model limit or outage now holds up only the messages that need the model. 562 tests pass. |
+| 26 Dec 2026 | Module 1 on `module1-telegram`: run with a real Telegram bot on Redis and Postgres, with the stub drafter. Text, Tamil and emoji, a photo, officer approval, a restart, take-over, pause and a late AI reply all behave as `TEAMWORK.md` says. Fixed on the way: a listener that died on one odd update, replies lost to a connect timeout, `/start <code>` read as suspect text, and errors that hid Telegram's reason or showed part of the token. 561 tests pass. |
 | 25 Dec 2026 | Module 4 on `module4-shop` (stacked on `module1-telegram`): investigator dashboard with sign-in, match review, Shop C, and the browser agent with its hard stops. Checked end to end in memory with the stub drafter; not yet run on Redis and Postgres. |
 | 25 Dec 2026 | Module 1 on `module1-telegram`: Telegram connector and the shared send guard. Tested against a fake Bot API; not yet run with a real bot. |
 | 25 Dec 2026 | `TEAMWORK.md` with a contract per module, on `team-contracts`. Added `match.decision`, `OutboundRequest.platform` and `may_send`. 228 tests pass. |

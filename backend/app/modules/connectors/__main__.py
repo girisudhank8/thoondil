@@ -10,7 +10,7 @@ import logging
 import threading
 
 import redis
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.api.deps import utcnow
@@ -25,7 +25,9 @@ log = logging.getLogger(__name__)
 
 
 class TelegramSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_prefix="TELEGRAM_")
+    # hide_input_in_errors: pydantic would otherwise print the token when another setting is missing
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_prefix="TELEGRAM_",
+                                      env_ignore_empty=True, hide_input_in_errors=True)
 
     bot_token: SecretStr
     engagement_id: str
@@ -43,14 +45,23 @@ def receive_forever(connector: TelegramConnector, stop: threading.Event) -> None
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # it logs URLs, and ours hold the token
-    telegram, settings = TelegramSettings(), Settings()
+    try:
+        telegram = TelegramSettings()
+    except ValidationError as exc:
+        names = ", ".join(f"TELEGRAM_{e['loc'][0]}".upper() for e in exc.errors())
+        raise SystemExit(f"set {names} in backend/.env") from None
+    settings = Settings()
     r = redis.Redis.from_url(settings.redis_url, decode_responses=True)
     repo = PostgresEngagementRepo(settings.database_url)
     engagement = repo.get(telegram.engagement_id)
     if engagement is None:
         raise SystemExit(f"engagement {telegram.engagement_id!r} does not exist; seed it first")
-    connector = TelegramConnector(r, BotApi(telegram.bot_token.get_secret_value()), engagement,
-                                  clock=utcnow)
+    try:
+        connector = TelegramConnector(r, BotApi(telegram.bot_token.get_secret_value()), engagement,
+                                      clock=utcnow)
+    except SendFailed as exc:
+        raise SystemExit(f"could not start the Telegram bot ({exc}); check TELEGRAM_BOT_TOKEN in "
+                         "backend/.env and this computer's internet") from None
     outbox = Outbox(r, repo, PLATFORM, send=connector.send, knows=connector.knows, clock=utcnow)
     runner = Runner(r, outbox.handle, (topics.MSG_OUTBOUND_REQUEST,),
                     settings.model_copy(update={"consumer_group": "connector-telegram"}))

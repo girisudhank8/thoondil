@@ -120,13 +120,18 @@ The browser opens only the engagement's target address. After a stop it does not
 
 ## Telegram bot (Module 1)
 
-Create a bot with @BotFather and put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ENGAGEMENT_ID` in `backend\.env`. The engagement must already exist. With Redis and Postgres up, run this from `backend\`:
+1. Create a bot with @BotFather. In `backend\.env`, set `TELEGRAM_BOT_TOKEN` to its token and `TELEGRAM_ENGAGEMENT_ID=eng_telegram`.
+2. With Redis and Postgres up, create the engagement from `backend\`, then start the bot:
 
-```powershell
-..\.venv\Scripts\python -m app.modules.connectors
-```
+   ```powershell
+   ..\.venv\Scripts\python -m app seed-engagement --id eng_telegram --case-ref TNCCPS/2026/0142 --platform telegram
+   ..\.venv\Scripts\python -m app.modules.connectors
+   ```
 
-It handles private chats that the other person started, and text and captions only.
+It handles private chats that the other person started, and text and captions only. A photo, sticker or voice note without a caption reaches the officer as a blank message; the original update is kept in Redis under `raw:telegram`.
+
+- **Start the bot once before you share its link.** In our test, messages sent before its very first start never arrived. After that, Telegram keeps messages for up to 24 hours while the bot is off.
+- **Run it on one computer at a time.** With a second copy running, Telegram keeps cutting both off, and the log says `Conflict`.
 
 ## Real model through Groq (any laptop with internet)
 

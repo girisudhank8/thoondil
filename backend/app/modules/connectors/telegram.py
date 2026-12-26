@@ -38,7 +38,7 @@ class BotApi:
     def __init__(self, token: str, client: httpx.Client | None = None,
                  sleep: Callable[[float], None] = time.sleep) -> None:
         self._base = f"https://api.telegram.org/bot{token}/"
-        self._http = client or httpx.Client(timeout=40)
+        self._http = client or httpx.Client(timeout=httpx.Timeout(40, connect=10))
         self._sleep = sleep
 
     def call(self, method: str, **params: Any) -> Any:
@@ -47,7 +47,7 @@ class BotApi:
             try:
                 resp = self._http.post(self._base + method, json=params)
                 body = resp.json()
-            except httpx.ConnectError:  # never reached Telegram, so trying again is safe
+            except (httpx.ConnectError, httpx.ConnectTimeout):  # never reached Telegram, so trying again is safe
                 if last:
                     raise SendFailed("platform_unreachable") from None
                 self._sleep(2)
@@ -78,7 +78,12 @@ class TelegramConnector:
         updates = self.api.call("getUpdates", offset=self._offset, timeout=wait_s,
                                 allowed_updates=["message"])
         for update in updates:
-            self._publish(update)
+            try:
+                self._publish(update)
+            except redis.RedisError:
+                raise  # not on the stream yet, so ask Telegram for it again
+            except Exception as exc:  # one odd update must not end the listening thread
+                log.error("skipped Telegram update %s: %s", update["update_id"], type(exc).__name__)
             self._offset = update["update_id"] + 1
         return len(updates)
 
@@ -87,8 +92,9 @@ class TelegramConnector:
         sender = message.get("from") or {}
         chat = message.get("chat") or {}
         text = message.get("text") or message.get("caption") or ""
-        # /start is the button that opens the chat, not something the suspect wrote
-        if chat.get("type") != "private" or sender.get("is_bot") or text == "/start":
+        # /start (or /start <code>, from a t.me link) is the button that opens the chat,
+        # not something the suspect wrote
+        if chat.get("type") != "private" or sender.get("is_bot") or text.split()[:1] == ["/start"]:
             return
         conversation_id = f"tg_{self._bot_id}_{chat['id']}"
         message_id = f"msg_{conversation_id}_{message['message_id']}"
