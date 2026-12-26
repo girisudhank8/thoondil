@@ -66,7 +66,7 @@ The `draft.*` streams are internal to Module 2 and the console.
   - `check_outbound_text(request.text).verdict == "send"`
   - this `request_id` has not been sent already
   - the conversation is one the suspect started
-- Save a photo as an `attachment`: `ref` to the stored file, its `sha256`, and the text of any QR code in `qr`. Never lose the message because a photo failed.
+- Save a photo as an `attachment`: `ref` to the stored file, its `sha256`, and the text of any QR code in `qr`. Save a voice note the same way, with what the software heard in `transcript` and its model in `transcribed_by`. Never put that in `text`, and never lose the message because a file failed.
 - Publish a `DeliveryReceipt` for every request you handle: `sent`, `failed` or `rejected_by_guard`, with a `reason` if it was not sent.
 
 **You decide:** the Telegram library, polling or webhook, retries, how you store raw messages and hashes, your adapter design, your file layout.
@@ -90,7 +90,7 @@ The `draft.*` streams are internal to Module 2 and the console.
 
 **You must**
 - Read every suspect message on `msg.inbound`, whatever the platform. Aim to publish indicators within about 5 seconds.
-- Tie every indicator to its message with `source_message_id`, `source_sha256` and `span`. For a detail from a QR code, `source_sha256` is the photo's hash and `span` is empty.
+- Tie every indicator to its message with `source_message_id`, `source_sha256` and `span`. For a detail from a QR code, `source_sha256` is the photo's hash and `span` is empty. The same goes for a voice note, with a detector that starts with `voice.`. Take only phone and account numbers from speech: a misheard UPI ID could be a stranger's.
 - Use the type names in `backend/app/schemas/ledger.py` (`upi_id`, `phone`, `url` and so on). The agent does not use names that aren't in that list.
 - Put the cleaned-up form in `value_norm`, so `QuickDeals@OKAXIS` and `quickdeals@okaxis` match.
 - Set `class` honestly: `observed` (it is in the text), `claim` (the suspect says so) or `inference` (we worked it out).

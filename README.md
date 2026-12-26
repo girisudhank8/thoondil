@@ -15,6 +15,10 @@ A suspect messages an account the police control. The AI drafts a reply, and not
 | Investigator dashboard | Working: overview, links, conversations and identifiers |
 | Evidence packs | Working: a ZIP per conversation that shows any later change |
 | Scam warnings | Working: posters in English and Tamil. A Tamil speaker still has to review the wording |
+| "Is this a scam?" page | Working: anyone can paste a message and get an answer in English or Tamil |
+| Officer training | Working: practise on a simulated scammer and get a score |
+| Gang roles | Working: shows which linked accounts seem to recruit, collect money or threaten |
+| Telegram voice notes | Working with a stand-in for Telegram: kept as evidence, and written down if you switch that on. Tamil speech is not tested |
 
 What is not built yet is under [Known limitations](#known-limitations).
 
@@ -60,10 +64,25 @@ This loads an invented case, marked as simulated, into memory. Replies are canne
 3. **Dashboard:** open <http://localhost:5173>. Sign in with any officer ID and the code `thoondil-demo`. Open **Links** to confirm or reject a match.
    - **Evidence:** make a pack, then drop the ZIP under "Check a pack". Change any file in it and check it again.
    - **Warnings:** edit and approve a warning, then download its poster.
+   - **Links**, further down: "Who seems to do what" shows the role each linked account seems to have.
+   - **Training:** answer the simulated scammer yourself, then read your score and what you missed.
 4. **Officer console:** open <http://127.0.0.1:8765> and enter an officer ID. Send a simulated suspect message, for example `Pay 500 to quickdeals@okaxis, WhatsApp wa.me/919876543210`, then approve, edit or reject the draft.
 5. Click **Take over** to reply yourself, and **Resume AI** to hand the chat back.
 
 Press Ctrl+C in each terminal to stop.
+
+### The public "Is this a scam?" page
+
+It runs on its own, away from the dashboard and the case data, and it saves nothing. From the repo root:
+
+```powershell
+cd frontend
+npm run build
+cd ..\backend
+..\.venv\Scripts\python -m app check
+```
+
+Open <http://127.0.0.1:8770>. To show it on phones on the same Wi-Fi, add `--host 0.0.0.0` and open this computer's IP address on port 8770.
 
 ### Add the browser agent
 
@@ -103,6 +122,7 @@ Edit `backend\.env`. Git ignores this file; never commit it.
 |---|---|
 | `DRAFTER` | `groq`, `ollama` or `stub` (canned replies). See step 2 |
 | `GROQ_API_KEY` | Your key, if you use Groq |
+| `SPEECH` | `off` (the default) or `groq`. With `groq`, voice notes are sent to Groq to be written down, so use it for test conversations only. The free limit is about 100 a day |
 | `DASHBOARD_ACCESS_CODE` | A code you choose. Until it is set, nobody can sign in to the dashboard |
 | `TELEGRAM_BOT_TOKEN` | The token @BotFather gives you when you create a bot |
 | `TELEGRAM_ENGAGEMENT_ID` | `eng_telegram` |
@@ -167,7 +187,7 @@ About the Telegram bot:
 
 - **Start the bot once before you share its link.** In our test, messages sent before its very first start never arrived. After that, Telegram keeps messages for up to 24 hours while the bot is off.
 - **Run it on one computer at a time.** With a second copy running, Telegram keeps cutting both off, and the log says `Conflict`.
-- It handles private chats that the other person started. It reads text, captions and QR codes in photos (JPEG, PNG or WebP, up to 10 MB). It never downloads other files.
+- It handles private chats that the other person started. It reads text, captions, QR codes in photos (JPEG, PNG or WebP) and voice notes, up to 10 MB each. It never downloads other files.
 
 ## If something goes wrong
 
@@ -215,7 +235,7 @@ Check reply quality on fixed scam messages, or practise against a simulated scam
 
 ## Evidence packs
 
-A pack holds a printable report, the records exactly as stored, the original messages and photos, and a page of facts for the certificate under section 63(4) of the Bharatiya Sakshya Adhiniyam, 2023. That page is not the certificate: use the official form and have a legal officer check it.
+A pack holds a printable report, the records exactly as stored, the original messages, photos and voice notes, and a page of facts for the certificate under section 63(4) of the Bharatiya Sakshya Adhiniyam, 2023. That page is not the certificate: use the official form and have a legal officer check it.
 
 Every file and record has a SHA-256 hash. The dashboard also keeps the hash of each pack's file list, so it can tell a changed pack from the original.
 
@@ -227,7 +247,11 @@ A pack shows changes made **after** it was created. Someone who controls the Red
 - The browser agent has been tested on one website, Shop C.
 - The evidence report is an HTML page to print or save as PDF. There is no CSV or XLSX export.
 - Names, places and crypto wallets are not extracted from text yet. A name inside a payment QR code is.
-- Stickers and voice notes are not read. The officer sees that something without text arrived.
+- Stickers are not read. The officer sees that something without text arrived.
+- What the software hears in a voice note can be wrong, so listen before relying on it. Only phone and bank account numbers are taken from speech. UPI IDs and links come out split or misspelt.
+- Voice notes were tested with computer-made Indian English speech. Tamil speech and a real bot are not tested yet.
+- The "Is this a scam?" page uses fixed rules, not AI, and can miss a scam. When it finds nothing it says it can't tell.
+- Gang roles come from the words an account used. They are leads, not proof.
 - The officer sees what a photo's QR code says, but not the photo itself. The photo is in the evidence pack.
 - QR codes were tested with made-up photos and a stand-in for Telegram, not yet with a real bot.
 - The officer console on port 8765 has no login, so keep that port on this computer. The dashboard has one shared access code.
