@@ -47,6 +47,7 @@ from app.schemas.indicators import (
 )
 from app.schemas.ledger import INDICATOR_SLOT, SLOTS, LedgerSlot, slot_for
 from app.schemas.messages import (
+    AUDIO_TYPES,
     Attachment,
     AuthorRole,
     Direction,
@@ -58,6 +59,7 @@ from app.schemas.messages import (
 from app.schemas.outbound import OutboundRequest
 
 __all__ = [
+    "AUDIO_TYPES",
     "slot_for",
     "LedgerSlot",
     "SLOTS",

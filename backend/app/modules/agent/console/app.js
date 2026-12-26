@@ -226,7 +226,9 @@ function renderTranscript() {
     ...state.transcript.map((item) =>
       el("li", { class: `bubble-row ${item.kind}` },
         el("div", { class: "bubble" }, item.text,
-          ...(item.attached || []).map((a) => el("div", { class: "attached" }, a))),
+          ...(item.attached || []).map((a) => el("div", { class: "attached" }, a)),
+          ...(item.voice || []).map((sha) => el("audio", { controls: "", preload: "none", "aria-label": "Voice note",
+            src: `/api/conversations/${encodeURIComponent(state.selected)}/voice/${sha}` }))),
         el("div", { class: "bubble-meta" },
           ({ suspect: "Suspect", ai: "AI (approved)", investigator: "Officer (manual)" })[item.kind] || item.kind,
           "·",

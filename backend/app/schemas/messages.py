@@ -12,6 +12,8 @@ Direction = Literal["inbound", "outbound"]
 AuthorRole = Literal["suspect", "ai", "investigator", "system"]
 Origin = Literal["ai_approved", "human_manual"]
 PolicyVerdict = Literal["send", "hold", "block"]
+# the recordings we keep, and their file extensions
+AUDIO_TYPES = {"audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/wav": "wav", "audio/x-wav": "wav"}
 
 
 class Sender(WireModel):
@@ -27,6 +29,8 @@ class Attachment(WireModel):
     ref: str
     sha256: Sha256Hex
     qr: list[str] = []  # the text of each QR code in the picture, exactly as read
+    transcript: str | None = None  # what a speech model heard in a recording; it can be wrong
+    transcribed_by: str | None = None  # that model
 
 
 class NormalizedMessage(WireModel):

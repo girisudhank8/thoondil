@@ -101,6 +101,7 @@ class TranscriptItem(BaseModel):
     at: datetime
     simulated: bool = False
     attached: list[str] = []  # pictures and other things besides the text, in words
+    voice: list[str] = []  # the SHA-256 of each recording, to listen to it
     approved_by: str | None = None
     delivery_status: str | None = None  # last msg.delivery receipt for this request
     delivery_reason: str | None = None
@@ -119,6 +120,7 @@ def transcript(
             items.append((msg.received_at, entry_key(entry_id), TranscriptItem(
                 kind="suspect", message_id=msg.message_id, text=msg.text,
                 at=msg.received_at, simulated=msg.simulated, attached=for_officer(msg),
+                voice=[a.sha256 for a in msg.attachments if a.type == "voice"],
             )))
     for entry_id, req in outbound:
         if req.conversation_id == conversation_id:

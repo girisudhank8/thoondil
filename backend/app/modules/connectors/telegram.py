@@ -17,7 +17,9 @@ import redis
 from app.models.engagement import EngagementRow
 from app.modules.connectors.outbox import SendFailed
 from app.modules.connectors.qr import read_qr
+from app.modules.connectors.speech import Speech
 from app.schemas import (
+    AUDIO_TYPES,
     LINK_RE,
     Attachment,
     NormalizedMessage,
@@ -32,7 +34,7 @@ log = logging.getLogger(__name__)
 PLATFORM = "telegram"
 CHATS = "telegram:chats"  # conversation_id -> chat id, for every chat a suspect started
 RAW = "raw:telegram"  # message_id -> the update exactly as received
-FILES = "raw:telegram:files"  # SHA-256 -> a picture as received, in base64
+FILES = "raw:telegram:files"  # SHA-256 -> a picture or recording as received, in base64
 ATTEMPTS = 3
 MAX_FILE_BYTES = 10_000_000
 PICTURES = {"image/jpeg", "image/png", "image/webp"}  # anything else a suspect sends is never downloaded
@@ -88,11 +90,12 @@ class BotApi:
 
 class TelegramConnector:
     def __init__(self, r: redis.Redis, api: BotApi, engagement: EngagementRow, *,
-                 clock: Callable[[], datetime]) -> None:
+                 clock: Callable[[], datetime], speech: Speech | None = None) -> None:
         self._r = r
         self.api = api
         self._engagement = engagement
         self._clock = clock
+        self._speech = speech
         self._bot_id = str(api.call("getMe")["id"])
         self._offset = 0
 
@@ -137,30 +140,37 @@ class TelegramConnector:
             sent_at=datetime.fromtimestamp(message["date"], timezone.utc),
             received_at=self._clock(), text=text,
             links=[m.group() for m in LINK_RE.finditer(text)],
-            attachments=self._pictures(message, message_id),
+            attachments=self._attachments(message, message_id),
             raw_ref=f"redis:{RAW}:{message_id}", raw_sha256=sha256_hex(raw),
         )))
         log.info("received %s", message_id)
 
-    def _pictures(self, message: dict[str, Any], message_id: str) -> list[Attachment]:
-        """The photo in the message, kept as received. Without it the message still counts."""
+    def _attachments(self, message: dict[str, Any], message_id: str) -> list[Attachment]:
+        """The photo or recording in the message, kept as received. Without it the message still counts."""
         sizes = [p for p in message.get("photo") or [] if p.get("file_size", 0) <= MAX_FILE_BYTES]
         document = message.get("document") or {}
+        recording = message.get("voice") or message.get("audio") or {}
+        mime = recording.get("mime_type", "audio/ogg")
         if sizes:  # Telegram offers several sizes, and turns every photo into a JPEG
             file_id, mime = max(sizes, key=lambda p: p["width"] * p["height"])["file_id"], "image/jpeg"
         elif document.get("mime_type") in PICTURES:
             file_id, mime = document["file_id"], document["mime_type"]
+        elif recording and mime in AUDIO_TYPES and recording.get("file_size", 0) <= MAX_FILE_BYTES:
+            file_id = recording["file_id"]
         else:
             return []
         try:
             data = self.api.download(file_id)
         except SendFailed as exc:
-            log.warning("no picture for %s: %s", message_id, exc)
+            log.warning("no file for %s: %s", message_id, exc)
             return []
         digest = sha256_hex(data)
         self._r.hsetnx(FILES, digest, base64.b64encode(data).decode())
-        return [Attachment(type="photo", mime=mime, size=len(data), ref=f"redis:{FILES}:{digest}",
-                           sha256=digest, qr=read_qr(data))]
+        kept = {"mime": mime, "size": len(data), "ref": f"redis:{FILES}:{digest}", "sha256": digest}
+        if mime not in AUDIO_TYPES:
+            return [Attachment(type="photo", qr=read_qr(data), **kept)]
+        heard = self._speech.transcribe(data, mime) if self._speech else None
+        return [Attachment(type="voice", transcript=heard, transcribed_by=self._speech.model if heard else None, **kept)]
 
     def knows(self, conversation_id: str) -> bool:
         return bool(self._r.hexists(CHATS, conversation_id))

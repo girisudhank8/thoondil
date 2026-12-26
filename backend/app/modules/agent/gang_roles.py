@@ -18,6 +18,7 @@ import redis
 from pydantic import BaseModel
 
 from app.modules.agent.analysis import ALERTS
+from app.modules.agent.attachments import said
 from app.modules.agent.public_check import SIGNS, quote
 from app.modules.agent.views import read_topic
 from app.schemas import CorrelationHit, IndicatorsExtracted, MatchDecision, NormalizedMessage, slot_for, topics
@@ -101,9 +102,9 @@ def gangs(r: redis.Redis) -> list[Gang]:
         simulated[key] = m.simulated
         if m.sender.handle:
             handles[m.sender.handle.lstrip("@").lower(), m.simulated] = key
-        shown = roles_in(m.text)
+        shown = roles_in(said(m))
         if m.message_id in paid_to:
-            shown.setdefault("collects", " ".join(m.text.split())[:160])
+            shown.setdefault("collects", " ".join(said(m).split())[:160] or "A payment QR code")
         for role, words in shown.items():
             member.evidence[role].append(Evidence(message_id=m.message_id, conversation_id=m.conversation_id, at=m.received_at, quote=words))
 
@@ -131,7 +132,7 @@ def _sent_on(messages: Iterable[NormalizedMessage], member_of: dict[str, str], h
              members: dict[str, Member]) -> Iterable[Link]:
     """One account tells people to message another that we also talk to."""
     for m in messages:
-        for found in _POINTS_TO.finditer(m.text):
+        for found in _POINTS_TO.finditer(said(m)):
             other = handles.get(((found[1] or found[2]).lower(), m.simulated))
             if other:
                 here = member_of[m.conversation_id]

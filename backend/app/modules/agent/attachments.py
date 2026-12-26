@@ -6,14 +6,26 @@ import re
 
 from app.schemas import Attachment, NormalizedMessage
 
+VOICE = "[sent a voice note]"
 NOTE_RE = re.compile(r"\[sent [^\]\n]{1,40}\]")
 """Our own notes in a turn. They are English whatever the suspect writes."""
 
 
 def for_officer(msg: NormalizedMessage) -> list[str]:
     if not msg.attachments and not msg.text.strip():
-        return ["No text: a sticker, voice note or other file"]
-    return [f"Photo with a QR code: {', '.join(a.qr)}" if a.qr else "Photo" for a in msg.attachments]
+        return ["No text: a sticker or other file"]
+    return [_label(a) for a in msg.attachments]
+
+
+def _label(a: Attachment) -> str:
+    if a.type == "voice":
+        return f'Voice note, written down by software: "{a.transcript}"' if a.transcript else "Voice note, not written down"
+    return f"Photo with a QR code: {', '.join(a.qr)}" if a.qr else "Photo"
+
+
+def said(msg: NormalizedMessage) -> str:
+    """Everything the suspect said, typed or spoken, for the rules that read a message."""
+    return "\n".join(filter(None, [msg.text.strip(), *(a.transcript for a in msg.attachments)]))
 
 
 def for_model(msg: NormalizedMessage) -> str:
@@ -26,6 +38,8 @@ def for_model(msg: NormalizedMessage) -> str:
 
 
 def _note(a: Attachment) -> str:
+    if a.type == "voice":
+        return f"{VOICE} {a.transcript}" if a.transcript else VOICE
     if any(q.lower().startswith("upi:") for q in a.qr):
         return "[sent a payment QR code]"
     return "[sent a picture with a QR code]" if a.qr else "[sent a picture]"

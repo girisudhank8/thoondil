@@ -6,6 +6,7 @@ from collections.abc import Mapping
 
 import redis
 
+from app.modules.agent.attachments import said
 from app.modules.agent.stores import RedisDecoyStore
 from app.modules.agent.views import read_topic
 from app.modules.profiling.correlate import DETAIL_CAVEAT, Hit, Index, make_hit
@@ -28,6 +29,9 @@ MEANING = {"upi_id": ("same_payee", 0.95), "phone": ("same_channel", 0.9),
            "marked_detail": ("same_campaign", 0.8)}
 # A QR code matches through the payment ID inside it, and many people share a name.
 NOT_MATCHED = {"qr_payload", "person_name"}
+# All we take from a voice note. A speech model splits and misspells names, so "quickdeals at okaxis"
+# came out as the UPI ID deals@okaxis, which could be a stranger's.
+SPOKEN = {"phone", "bank_account"}
 
 
 class ProfilingService:
@@ -43,6 +47,8 @@ class ProfilingService:
         ids = dict(case_ref=msg.case_ref, conversation_id=msg.conversation_id)
         found = [("regex", sha256_hex(msg.text), f) for f in extract(msg.text)]
         found += [("qr", a.sha256, f) for a in msg.attachments for code in a.qr for f in extract_qr(code)]
+        found += [("voice", a.sha256, f._replace(span=None)) for a in msg.attachments for f in extract(a.transcript or "")
+                  if f.type in SPOKEN]
         by_id = {}
         for source, digest, f in found:
             # built from the message and the place in it, so a repeat gets the same ID
@@ -51,7 +57,7 @@ class ProfilingService:
             by_id.setdefault(iid, Indicator(
                 indicator_id=iid, source_message_id=msg.message_id, source_sha256=digest, type=f.type,
                 value=f.value, value_norm=f.value_norm, cls=f.cls, span=f.span, detector=f"{source}.{f.type}",
-                valid_format=True, confidence=0.9 if f.cls == "observed" else 0.6, pass_="detectors", **ids))
+                valid_format=True, confidence=0.9 if f.cls == "observed" and source != "voice" else 0.6, pass_="detectors", **ids))
         indicators = list(by_id.values())
         if indicators:
             self._r.xadd(topics.INDICATORS_EXTRACTED, encode(IndicatorsExtracted(
@@ -59,7 +65,7 @@ class ProfilingService:
         hits = {h.hit_id: h for ind in indicators if ind.type not in NOT_MATCHED for h in self._index.add(
             msg.conversation_id, ind.type, ind.value_norm, msg.simulated)}
         # A repeated marked detail is a match but no indicator: we made it up, the suspect did not reveal it.
-        for decoy in self._decoys.repeated_in(msg.text, msg.conversation_id, simulated=msg.simulated):
+        for decoy in self._decoys.repeated_in(said(msg), msg.conversation_id, simulated=msg.simulated):
             hit = make_hit(msg.conversation_id, decoy.conversation_id, "marked_detail", decoy.detail.phrase(),
                            msg.simulated, "strong", DETAIL_CAVEAT)
             hits[hit.hit_id] = hit

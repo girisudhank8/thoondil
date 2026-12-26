@@ -18,7 +18,7 @@ PAYMENT = "[sent a payment QR code]"
     (make_msg(text="", attachments=[make_photo("https://x.example")]), "[sent a picture with a QR code]",
      ["Photo with a QR code: https://x.example"]),
     (make_msg(text="", attachments=[make_photo()]), "[sent a picture]", ["Photo"]),
-    (make_msg(text="  "), "[sent something without text]", ["No text: a sticker, voice note or other file"]),
+    (make_msg(text="  "), "[sent something without text]", ["No text: a sticker or other file"]),
 ])
 def test_what_each_side_sees(message, model, officer):
     assert (for_model(message), for_officer(message)) == (model, officer)

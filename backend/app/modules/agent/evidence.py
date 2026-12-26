@@ -30,7 +30,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.modules.agent.views import entry_key, transcript
 from app.schemas import (
-    GENESIS_HASH, PAYLOAD_FIELD, Attachment, CaseControl, ContractError, CorrelationHit, DeliveryReceipt, DraftDecision, DraftOutcome,
+    AUDIO_TYPES, GENESIS_HASH, PAYLOAD_FIELD, Attachment, CaseControl, ContractError, CorrelationHit, DeliveryReceipt, DraftDecision, DraftOutcome,
     DraftPending, IndicatorsExtracted, MatchDecision, NormalizedMessage, OutboundRequest, Sha256Hex, WireModel,
     chain_link, decode, new_id, sha256_hex, topics,
 )
@@ -145,17 +145,22 @@ def _stored(r: redis.Redis, ref: str | None, field: str) -> str | None:
     return r.hget(ref.removeprefix("redis:").removesuffix(f":{field}"), field)
 
 
+def kept_file(r: redis.Redis, att: Attachment) -> bytes:
+    """The picture or recording as received, or nothing when it is no longer stored."""
+    try:
+        return base64.b64decode(_stored(r, att.ref, att.sha256) or "", validate=True)
+    except ValueError:
+        return b""
+
+
 def _originals(r: redis.Redis, inbound: Sequence[NormalizedMessage]) -> tuple[dict[str, bytes], list[str]]:
     files: dict[str, bytes] = {}
     warnings = []
     for att in (a for m in inbound for a in m.attachments):
-        kept = _stored(r, att.ref, att.sha256)
-        try:
-            picture = base64.b64decode(kept or "", validate=True)
-        except ValueError:
-            picture = b""
+        picture = kept_file(r, att)
         if sha256_hex(picture) != att.sha256:
-            warnings.append(f"The picture {att.sha256[:12]} is no longer stored as it was received.")
+            kind = "recording" if att.type == "voice" else "picture"
+            warnings.append(f"The {kind} {att.sha256[:12]} is no longer stored as it was received.")
         if picture:
             files[_picture_name(att)] = picture
     for msg in inbound:
@@ -173,7 +178,8 @@ def _originals(r: redis.Redis, inbound: Sequence[NormalizedMessage]) -> tuple[di
 
 
 def _picture_name(att: Attachment) -> str:
-    return f"originals/{att.sha256}.{ {'image/png': 'png', 'image/webp': 'webp'}.get(att.mime, 'jpg')}"
+    extension = {"image/png": "png", "image/webp": "webp", **AUDIO_TYPES}.get(att.mime, "jpg")
+    return f"originals/{att.sha256}.{extension}"
 
 
 def _file_name(message_id: str) -> str:
@@ -412,6 +418,7 @@ def _report(facts: PackFacts, entries: Sequence[_Entry], inbound: Sequence[Norma
 
     found = {i.indicator_id: i for e in of(IndicatorsExtracted) for i in e.indicators}
     found_rows = [(escape(_type_name(i.type)), escape(i.value), f"Message {number.get(i.source_message_id, '?')}",
+                   "Heard in a voice note" if i.detector.startswith("voice.") else
                    {"observed": "Written by the suspect", "claim": "Claimed by the suspect",
                     "inference": "Worked out by the system"}[i.cls]) for i in found.values()]
 
