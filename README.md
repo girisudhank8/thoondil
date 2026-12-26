@@ -1,196 +1,239 @@
 # Thoondil
 
-An AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026). The backend is one FastAPI app with a folder per module. **Module 2, the conversation agent,** is built today. It reads suspect messages from `msg.inbound` and drafts a reply. The reply reaches `msg.outbound.request` only after an officer approves it in the console.
+An agentic AI honeypot for cyber-fraud investigation, built for the TN Police Hackathon 2026 (PS 3: Agentic AI-Powered Interactive Honeypots for Cybercrime Suspect Identification and Profiling).
 
-```
-backend/
-  app/
-    main.py              FastAPI app: mounts the routers and the officer console
-    config.py            settings from .env (pydantic-settings)
-    db.py                Postgres connections
-    models/              tables: engagement.py (+ engagements.sql, provisional; Module 4 owns it)
-    schemas/             shared Pydantic message models every module uses (NormalizedMessage, ...)
-    api/                 HTTP routes only, thin: engagements, conversations, drafts, meta
-                         (suspects.py is empty, for Module 3)
-    modules/
-      connectors/        Module 1: Telegram bot, and the send guard every connector uses
-      agent/             Module 2: LangGraph agent, prompts, drafters, runner, CLI, officer console
-      profiling/         Module 3: extraction and profiles (only a DEV stand-in extractor today)
-      browser_agent/     Module 4: browser agent for websites, and the demo case
-  tests/                 mirrors app/: schemas/, api/, models/, modules/agent/, modules/profiling/
-  requirements.txt
-  .env.example
-frontend/                Module 4 dashboard (Vite + React); /api is proxied to the backend
-test_shops/              Shop C, a fake site we own for testing the browser agent
-docs/                    implementation plans
-docker-compose.yml       postgres + redis; ollama under the "llm" profile
-progress.md              what is done, what is left, what waits on the team
-```
+A suspect messages an account the police control. The AI drafts a reply, and nothing is sent until an officer approves it. Thoondil pulls out UPI IDs, phone numbers, bank accounts and links, and shows when the same one turns up in another chat. The officer confirms or rejects each match.
 
-Run every backend command from `backend/`. Who owns what, and the contract between modules: [TEAMWORK.md](TEAMWORK.md).
+## What works today
 
-## Light laptop (no Docker, no LLM)
+| Part | Status |
+|---|---|
+| Conversation agent and officer console | Working: approve, edit, reject, pause, take over, resume, personas |
+| Telegram bot | Working, tested with a real bot |
+| Browser agent for websites | Working on Shop C, a fake job portal we own. It stops at a CAPTCHA, login or payment step |
+| Extraction and matching | Working: UPI IDs, phones, emails, bank accounts, IFSC codes and links |
+| Investigator dashboard | Working: overview, links, conversations and identifiers |
 
-Everything here runs in one process over an in-memory Redis, with a stub drafter that returns canned replies:
+What is not built yet is under [Known limitations](#known-limitations).
+
+## Set up
+
+You need:
+
+- **Git**
+- **Python 3.11 or 3.12**
+- **Node.js 20.19 or newer in version 20, or 22.12 or newer** (dashboard only)
+- **Docker Desktop** (live system only, not the demo)
+
+The commands are for Windows PowerShell. On macOS or Linux, create the environment with `python3 -m venv .venv`, write `.venv/bin/python` in place of `.venv\Scripts\python`, and use `/` in paths.
 
 ```powershell
-py -3.11 -m venv .venv
+git clone https://github.com/girisudhank8/thoondil.git
+cd thoondil
+py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install -r backend\requirements.txt
-cd backend
-..\.venv\Scripts\python -m app dev
 ```
 
-Open <http://127.0.0.1:8765>. Then:
+If you have Python 3.11, write `py -3.11` instead. **Run every backend command below from the `backend` folder.**
 
-1. Enter an officer ID.
-2. Send a simulated suspect message, for example `Pay 500 to quickdeals@okaxis, WhatsApp wa.me/919876543210`.
-3. Approve, edit or reject the STUB draft. The panel then says what the agent actually did (sent, or why not).
-4. Check **Case notes**: what the suspect has revealed so far, what is still unknown, and the platform's send window. In dev mode a stand-in extractor fills it (marked DEV); Module 3 replaces it.
-5. Click **Take over** on `eng_demo`. The pending draft is cancelled, and the draft panel becomes an officer reply box: what you type is sent as an officer message. Click **Resume AI**: if the suspect spoke last, the AI drafts a fresh reply straight away, knowing what you said.
-6. Pick a **Persona** on the engagement (college student, homemaker, retired employee, ...). New conversations are drafted as that persona; a conversation already under way keeps its own.
+## Quick demo (no Docker, no AI model, no accounts)
 
-Reply-quality check with the stub (the Tamil-script scenarios fail `script_match`, because the stub only answers in English):
+This loads an invented case, marked as simulated, into memory. Replies are canned text, not AI.
 
-```powershell
-..\.venv\Scripts\python -m app eval --drafter stub
-```
+1. Terminal 1, from the repo root:
 
-Practice against a simulated scammer. Each chat gets a score out of 100, and `experiment` compares agent behaviours on the same scammers. Both run in memory with placeholder replies, so they are free:
+   ```powershell
+   cd backend
+   ..\.venv\Scripts\python -m app.modules.browser_agent demo
+   ```
 
-```powershell
-..\.venv\Scripts\python -m app simulate --out practice.md
-```
+2. Terminal 2, from the repo root:
 
-```powershell
-..\.venv\Scripts\python -m app experiment --out experiment.md
-```
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
 
-Add `--drafter groq` for real AI replies, and `--scammer model` to let Groq word the scammer's lines too. A run stops after 40 model requests unless you change `--max-requests`. The scammer's habits are our own assumptions, so scores compare versions of the agent; they do not prove how real scammers behave.
+3. **Dashboard:** open <http://localhost:5173>. Sign in with any officer ID and the code `thoondil-demo`. Open **Links** to confirm or reject a match.
+4. **Officer console:** open <http://127.0.0.1:8765> and enter an officer ID. Send a simulated suspect message, for example `Pay 500 to quickdeals@okaxis, WhatsApp wa.me/919876543210`, then approve, edit or reject the draft.
+5. Click **Take over** to reply yourself, and **Resume AI** to hand the chat back.
 
-In the console, **Practice chat** runs one such chat. **Officer lessons** lists what the agent could learn from your edits, and from rejections with a reason. Test a lesson, then click **Use**.
+Press Ctrl+C in each terminal to stop.
 
-Tests (Docker-backed `integration` tests are skipped by default):
+### Add the browser agent
 
-```powershell
-..\.venv\Scripts\python -m pytest
-```
-
-## Frontend (Module 4 dashboard)
-
-Needs Node.js. With the backend running on port 8765:
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-Open <http://localhost:5173>. It has four tabs: Overview, Links, Conversations and Identifiers. Approving drafts stays in the officer console on port 8765.
-
-### Demo with a sample case
-
-An invented case, marked as simulated, fills every chart. It runs in memory, so it needs no Docker and no LLM. From `backend\`:
-
-```powershell
-..\.venv\Scripts\python -m app.modules.browser_agent demo
-```
-
-Start the frontend as above and sign in with any officer ID and the code `thoondil-demo`. Outside the demo, set `DASHBOARD_ACCESS_CODE` in `backend\.env`. Until you do, nobody can sign in.
-
-The sign-in covers the dashboard's own data and match decisions. The officer console on port 8765 still has no login, so keep that port on this computer.
-
-## Browser agent and Shop C (Module 4)
-
-Shop C is a fake job portal we own. A teammate plays the scammer at `/admin`, and can also make the site show a CAPTCHA, login or payment step to test the stops.
+Stop the demo first. From `backend`, install the browser once:
 
 ```powershell
 ..\.venv\Scripts\python -m pip install -r app\modules\browser_agent\requirements.txt
 ..\.venv\Scripts\python -m playwright install chromium
-..\.venv\Scripts\python ..\test_shops\shop_c\app.py                 # terminal 1: http://127.0.0.1:8770
-..\.venv\Scripts\python -m app.modules.browser_agent demo --shop     # terminal 2, in memory
 ```
 
-With Redis and Postgres, use `run` in place of `demo --shop`. Set `WEBSITE_ENGAGEMENT_ID=eng_shop_c` in `.env`, then create the engagement:
+Then use two terminals, both in `backend`:
 
 ```powershell
+..\.venv\Scripts\python ..\test_shops\shop_c\app.py                 # terminal 1
+..\.venv\Scripts\python -m app.modules.browser_agent demo --shop     # terminal 2
+```
+
+A browser opens Shop C. Play the scammer at <http://127.0.0.1:8770/admin>, where you can also make the shop show a CAPTCHA, login or payment step. After a stop the browser does nothing more until an officer checks the page and restarts it.
+
+Screenshots, page copies and their SHA-256 hashes are saved in `backend\.browser_agent\<engagement>\evidence`.
+
+## Live system
+
+This uses Redis, Postgres, an AI model and a real Telegram bot. Use test accounts only.
+
+### 1. Settings
+
+From the repo root:
+
+```powershell
+copy backend\.env.example backend\.env
+```
+
+Edit `backend\.env`. Git ignores this file; never commit it.
+
+| Setting | What to put |
+|---|---|
+| `DRAFTER` | `groq`, `ollama` or `stub` (canned replies). See step 2 |
+| `GROQ_API_KEY` | Your key, if you use Groq |
+| `DASHBOARD_ACCESS_CODE` | A code you choose. Until it is set, nobody can sign in to the dashboard |
+| `TELEGRAM_BOT_TOKEN` | The token @BotFather gives you when you create a bot |
+| `TELEGRAM_ENGAGEMENT_ID` | `eng_telegram` |
+| `WEBSITE_ENGAGEMENT_ID` | `eng_shop_c`, if you run the browser agent |
+| `POSTGRES_PASSWORD` | Optional. If you change it, change it inside `DATABASE_URL` too |
+
+### 2. AI model and databases
+
+Choose one, and start Docker Desktop first. Run these from the repo root.
+
+**Groq: any laptop with internet.** Suspect text and drafts leave this computer, so use it for test conversations only. Create a key at <https://console.groq.com/keys> and set `DRAFTER=groq`. Then start the databases:
+
+```powershell
+docker compose --env-file backend\.env up -d
+```
+
+**Ollama: the model stays on this computer.** Keep `DRAFTER=ollama`. Give Docker at least 8 GB of memory, and close any other running Ollama. The first start downloads Qwen3 8B, about 5 GB:
+
+```powershell
+docker compose --env-file backend\.env --profile llm up -d
+docker compose logs -f ollama-pull
+```
+
+We have not tested `qwen3:8b` yet. On a 4 GB GPU, `LLM_MODEL=qwen2.5-coder:3b` runs, but its replies are weak. Avoid Ollama's `qwen3:4b`: it writes its reasoning instead of a reply.
+
+### 3. Create the engagements
+
+An engagement is one approved operation. From `backend`:
+
+```powershell
+..\.venv\Scripts\python -m app seed-engagement --id eng_telegram --case-ref TNCCPS/2026/0142 --platform telegram
 ..\.venv\Scripts\python -m app seed-engagement --id eng_shop_c --case-ref TNCCPS/2026/0142 --platform website --target http://127.0.0.1:8770
 ```
 
-The browser opens only the engagement's target address. After a stop it does nothing more until an officer checks the page and restarts it. Screenshots, page copies and their SHA-256 hashes are saved in `backend\.browser_agent\<engagement>\evidence`.
+### 4. Start each part
 
-## Telegram bot (Module 1)
+Use one terminal per line, each in `backend`:
 
-1. Create a bot with @BotFather. In `backend\.env`, set `TELEGRAM_BOT_TOKEN` to its token and `TELEGRAM_ENGAGEMENT_ID=eng_telegram`.
-2. With Redis and Postgres up, create the engagement from `backend\`, then start the bot:
+```powershell
+..\.venv\Scripts\python -m app run                          # conversation agent
+..\.venv\Scripts\python -m app console                      # officer console and API, port 8765
+..\.venv\Scripts\python -m app.modules.profiling            # extraction and matching
+..\.venv\Scripts\python -m app.modules.connectors           # Telegram bot
+```
 
-   ```powershell
-   ..\.venv\Scripts\python -m app seed-engagement --id eng_telegram --case-ref TNCCPS/2026/0142 --platform telegram
-   ..\.venv\Scripts\python -m app.modules.connectors
-   ```
+For the browser agent, install it as shown in the demo, then add:
 
-It handles private chats that the other person started, and text and captions only. A photo, sticker or voice note without a caption reaches the officer as a blank message; the original update is kept in Redis under `raw:telegram`.
+```powershell
+..\.venv\Scripts\python ..\test_shops\shop_c\app.py         # Shop C
+..\.venv\Scripts\python -m app.modules.browser_agent run    # browser agent
+```
+
+For the dashboard, run `npm install` once and then `npm run dev` in `frontend`.
+
+### 5. Check that it works
+
+1. From another Telegram account, message the bot. A draft appears in the console at <http://127.0.0.1:8765>.
+2. Approve it. The reply arrives in Telegram.
+3. Send the same UPI ID from Telegram and from Shop C. The match appears under **Links** at <http://localhost:5173>.
+
+About the Telegram bot:
 
 - **Start the bot once before you share its link.** In our test, messages sent before its very first start never arrived. After that, Telegram keeps messages for up to 24 hours while the bot is off.
 - **Run it on one computer at a time.** With a second copy running, Telegram keeps cutting both off, and the log says `Conflict`.
+- It handles private chats that the other person started, and only text and captions.
 
-## Real model through Groq (any laptop with internet)
+## If something goes wrong
 
-Groq runs the model on its own servers, so no GPU is needed. **Suspect text and drafts leave this computer, so use it with test conversations only.** For real case data, use the local model in the next section.
+| Problem | Fix |
+|---|---|
+| `No suitable Python runtime found` | Run `py -0` to list your versions, then use `py -3.11` or `py -3.12` |
+| `No module named app` | Run the command from the `backend` folder |
+| Port 5432 is in use, or the Postgres password is refused | Another Postgres is running on this computer. Stop it, then start Docker again |
+| Port 8765 is in use | Stop the other console or demo |
+| `engagement ... does not exist` | Run step 3 of the live system |
+| Nobody can sign in to the dashboard | Set `DASHBOARD_ACCESS_CODE` in `backend\.env` |
+| No matches appear | Check that `app.modules.profiling` is running |
+| No drafts appear | Check that `app run` is running, and read its log. If a Groq limit is reached, the message waits and is drafted later; `GROQ_MODEL=openai/gpt-oss-20b` has its own limit |
 
-1. Copy `backend\.env.example` to `backend\.env`. Create a key at <https://console.groq.com/keys>, paste it after `GROQ_API_KEY=`, and set `DRAFTER=groq`. Git ignores `.env`; never commit the key.
-2. From `backend\`, check reply quality:
+## Tests
 
-   ```powershell
-   ..\.venv\Scripts\python -m app eval --drafter groq --out eval-groq.md
-   ```
+From `backend`:
 
-   To compare models, change `GROQ_MODEL` (for example to `qwen/qwen3.8-27b`) and run it again.
-3. For the live agent, start Postgres and Redis from the repo root with `docker compose --env-file backend\.env up -d`. Then follow step 4 onwards of the next section, with Groq drafts in place of Qwen3 ones.
+```powershell
+..\.venv\Scripts\python -m pytest                   # needs no Docker
+..\.venv\Scripts\python -m pytest -m integration    # needs Postgres running
+```
 
-Groq limits requests per minute and per day (100 a day per model on the free plan, seen on 25 Dec 2026). If the limit is reached, set `GROQ_MODEL=openai/gpt-oss-20b`: it has its own allowance, and slightly weaker Tanglish. When a limit is reached, the message waits and gets its draft when Groq allows it again. Approvals, Pause and other chats go on meanwhile.
+The browser agent's tests are skipped until you install it. From `frontend`, run `npm test`.
 
-## Teammate laptop (local model through Ollama)
+Check reply quality on fixed scam messages, or practise against a simulated scammer:
 
-1. Give Docker Desktop at least 8 GB of memory. Stop any natively running Ollama, because it also uses port 11434.
-2. Copy `backend\.env.example` to `backend\.env` and keep `DRAFTER=ollama` (the default). On a 4 GB GPU, `LLM_MODEL=qwen2.5-coder:3b` works as a stopgap. Avoid Ollama's `qwen3:4b`: it is a thinking-only version that writes its reasoning instead of a reply.
-3. Start the infrastructure and pull Qwen3 8B (the first pull is about 5 GB). Run this from the repo root; `--env-file` makes Compose read `backend\.env`:
+```powershell
+..\.venv\Scripts\python -m app eval --drafter groq --out eval-groq.md
+..\.venv\Scripts\python -m app simulate --out practice.md
+..\.venv\Scripts\python -m app experiment --out experiment.md
+```
 
-   ```powershell
-   docker compose --env-file backend\.env --profile llm up -d
-   docker compose logs -f ollama-pull
-   ```
+`simulate` and `experiment` use placeholder replies unless you add `--drafter groq`. They stop after 40 model requests unless you change `--max-requests`. The scammer's habits are our own assumptions, so the scores compare versions of the agent and do not prove how real scammers behave.
 
-4. From `backend\`, seed an engagement, then start the agent and the console in two terminals:
+## Safety rules in the code
 
-   ```powershell
-   ..\.venv\Scripts\python -m app seed-engagement --id eng_demo --case-ref TNCCPS/2026/DEMO --state active
-   ..\.venv\Scripts\python -m app run
-   ..\.venv\Scripts\python -m app console
-   ```
+- The agent drafts only while an engagement is `active`. Every reply carries the officer who approved it.
+- Pause, take-over and terminate cancel any draft still waiting for approval.
+- Replies are text only: no links and no files. This is checked on the draft, on the officer's edit and again just before sending.
+- The browser opens only the engagement's approved address.
+- A persona changes who is talking, never what the agent may do.
+- A match is a lead, not proof of identity.
+- Simulated messages, canned replies and demo mode are labelled on screen.
 
-5. Run the end-to-end check:
-   1. Simulate a Tanglish suspect message. A Qwen3 draft (short, same language, no link) should appear within about 60 s.
-   2. Approve it. `msg.outbound.request` gets an entry with `approved_by`.
-   3. Restart `run` while a draft is pending, then approve. It is still sent, because the Postgres checkpointer kept it.
-6. Run the integration tests:
+## Known limitations
 
-   ```powershell
-   ..\.venv\Scripts\python -m pytest -m integration
-   ```
+- Telegram is the only live messaging platform. WhatsApp, Messenger, Instagram and X are not built.
+- The browser agent has been tested on one website, Shop C.
+- There is no investigation report or PDF, CSV or XLSX export yet.
+- Names, places and crypto wallets are not extracted yet.
+- A Telegram photo, sticker or voice note without a caption reaches the officer as a blank message.
+- The officer console on port 8765 has no login, so keep that port on this computer. The dashboard has one shared access code.
 
-7. Run the reply-quality check against Qwen3 and share the report:
+## Project layout
 
-   ```powershell
-   ..\.venv\Scripts\python -m app eval --drafter ollama --out eval-qwen3.md
-   ```
+```
+backend/app/
+  main.py, config.py     FastAPI app and settings
+  api/                   HTTP routes
+  schemas/               message formats every module shares
+  models/                engagements table
+  modules/connectors/    Module 1: Telegram bot and the send guard
+  modules/agent/         Module 2: conversation agent and officer console
+  modules/profiling/     Module 3: extraction and matching
+  modules/browser_agent/ Module 4: browser agent and the demo case
+backend/tests/           mirrors app/
+frontend/                Module 4: investigator dashboard (React)
+test_shops/shop_c/       Shop C, our fake job portal
+docker-compose.yml       Postgres and Redis; Ollama under the "llm" profile
+```
 
-## Rules the agent enforces
-
-- It drafts and sends only while the engagement is `active`.
-- It does not send when Module 1 reports the platform's reply window is closed, a template is required, or the message budget is used up. If Module 1 has reported nothing, it sends, and Module 1's guard checks again.
-- It steers each reply toward the first objective still unknown: payment details, then other contact, website or app, names and company, location.
-- Every outbound request carries the approving officer (`approved_by`). While an engagement is taken over, only officer-typed replies go out (`origin: human_manual`), under the same content rule.
-- Outbound text is text only: no links and no files. This is checked when the draft is made and again on the officer's edit.
-- Pause, take-over and terminate cancel any draft still waiting for approval, so an old draft cannot be approved later.
-- Every persona shares the same safety rules: a persona changes who is talking, never what the agent may do.
-- Simulated messages, stub drafts and dev mode are labelled in the console.
+The modules exchange messages over Redis Streams. Who owns what, and the contract between modules: [TEAMWORK.md](TEAMWORK.md). Progress so far: [progress.md](progress.md).
