@@ -5,7 +5,7 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** one FastAPI backend (`backend/app/`) with shared schemas and Module 2 (the conversation agent and officer console), plus a Module 4 frontend skeleton (`frontend/`). See the README for the layout.
-**Last updated:** 26 Dec 2026, all modules merged and tested live with Groq; a model limit no longer stops the agent
+**Last updated:** 26 Dec 2026, a repeated marked detail shows as a match; more account number formats
 
 ## At a glance
 
@@ -34,7 +34,7 @@ The running record of what is built, what is left and what is waiting on the tea
 | Real-model end-to-end smoke test | ✅ Done with Groq on real Postgres and Redis, with Modules 2 and 3 and the console; ⏳ Telegram and the dashboard not included |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-562 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
+587 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -158,6 +158,11 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Checked live** with one chat held at a faked limit for 25 s: an approval in another chat went out in 0.1 s, a third chat got its draft, and the held chat got its own when the limit ended.
 - **Found, not fixed:** Module 3 does not extract names or places yet, so Case notes keep them as unknown and the agent may ask for a name it was already given.
 
+### Module 3 follow-ups on `integration` (26 Dec 2026)
+- **Marked detail repeats are matches:** if an account repeats an invented detail that was sent only to another account, Module 3 publishes a `correlation.hit` with a caveat that it is a lead, not proof. It is not an indicator, because the suspect revealed nothing.
+- **Bank accounts:** numbers in groups of four (`1234 5678 9012`), after "acc", and before the word ("123456789012 is my account number") are now found.
+- **Default model:** `DRAFTER=ollama` stays the default, so suspect text stays on the computer. Groq is switched on in `.env`, for test conversations.
+
 ## Yet to do
 
 ### Groq (any laptop)
@@ -169,7 +174,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] `docker compose --profile llm up -d` and confirm `qwen3:8b` pulled.
 - [x] Run `pytest -m integration` (Postgres engagement repository; the checkpointer keeps a pending draft across a restart).
 - [ ] End-to-end with Qwen3: simulate a Tanglish message. Check the draft is short, in the same language, has no links, and arrives in about 60 s or less. Then approve and check the `msg.outbound.request` entry.
-- [ ] Measure the draft time on CPU and GPU; decide `qwen3:8b` vs `qwen3:4b`.
+- [ ] Measure the `qwen3:8b` draft time on CPU and GPU. (`qwen3:4b` is out: Ollama's version only thinks and never replies.)
 - [ ] From `backend/`, run `python -m app eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
 
 ### Simulator and lessons
@@ -178,7 +183,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] Ask an officer whether the scammer's habits are realistic, and adjust them.
 
 ### Marked details: to agree with the team
-- [ ] Module 3 (Abi): should a repeated detail also become a `correlation.hit`, so it shows on the match page?
+- [x] A repeated detail also becomes a `correlation.hit` (`same_campaign`, type `marked_detail`), so it shows on the match page. Decided by Navneshwar on 26 Dec 2026; Abi can still object.
 
 ### Module 2 next steps (no team day-plan found yet, so this order is a proposal)
 - [ ] Tune the five persona prompts on real Tanglish and Tamil scam scripts (needs Qwen3: teammate laptop).

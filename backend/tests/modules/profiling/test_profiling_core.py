@@ -79,3 +79,19 @@ def test_bank_account_and_ifsc():
     i = Index()
     i.add("a", "ifsc", "SBIN0001234", False)
     assert i.add("b", "ifsc", "SBIN0001234", False) == []
+
+
+def test_bank_account_in_groups_or_named_after_the_number():
+    account = [("bank_account", "123456789012")]
+    assert norms("acc no: 1234 5678 9012") == norms("a/c 1234-5678-9012 today") == account
+    assert norms("123456789012 is my account number") == norms("123456789012 is the bank a/c") == account
+    # the account must not swallow the phone number after it
+    for number in ("123456789012", "1234 5678 9012"):
+        assert norms(f"account {number} 9876543210") == [*account, ("phone", "+919876543210")]
+
+
+def test_phone_near_the_word_account_stays_a_phone():
+    phone = [("phone", "+919876543210")]
+    for text in ("account 98765 43210", "9876543210 is my WhatsApp account", "9876543210 is the account manager",
+                 "call 9876543210 account details will come"):
+        assert norms(text) == phone, text

@@ -22,6 +22,7 @@ export const TYPES = {
   whatsapp_link: "WhatsApp link", telegram_handle: "Telegram handle", telegram_link: "Telegram link",
   email: "Email", url: "Website", domain: "Domain", person_name: "Name", company: "Company",
   agency: "Agency", officer_id: "Officer named", claimed_location: "Location",
+  marked_detail: "Detail we invented",
 };
 export const typeName = (t) => TYPES[t] || t;
 

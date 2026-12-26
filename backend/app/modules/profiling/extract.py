@@ -64,7 +64,12 @@ def extract(text: str) -> list[Found]:
     for m in re.finditer(r"\b[A-Z]{4}0[A-Z0-9]{6}\b", text, re.I | re.A):
         add("ifsc", m.start(), m.group(), m.group().upper())
     # Digits count as an account only when the text says so.
-    for m in re.finditer(r"\b(?:a/c|acc(?:oun)?t)(?: ?(?:no|number))?\b[ .:=-]*(?:is )?(\d{9,18})(?!\d)", text, re.I):
+    # Groups must be of four, as banks print them, so "account 98765 43210" stays a phone number.
+    for m in re.finditer(r"\b(?:a/c|acc(?:oun)?t|acc)(?: ?(?:no|number))?\b[ .:=-]*(?:is )?"
+                         r"(\d{9,18}(?!\d)|\d{4}(?:[ -]\d{4}){1,2}[ -]\d{1,4}(?!\d|[ -]\d{1,4}(?!\d)))", text, re.I):
+        add("bank_account", m.start(1), m[1], re.sub(r"\D", "", m[1]))
+    for m in re.finditer(r"(?<![\w@+/.-])(\d{9,18}) is (?:my |our |the )?(?:bank |savings |current )?"
+                         r"(?:a/c|acc(?:oun)?t|acc)\b(?! ?(?:manager|holder))", text, re.I):
         add("bank_account", m.start(1), m[1], m[1])
     for m in PHONE.finditer(text):
         add("phone", m.start(), m.group(), "+91" + re.sub(r"\D", "", m.group())[-10:])

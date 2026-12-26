@@ -8,6 +8,10 @@ CAVEAT = (
     "Lead only: two conversations mention the same value. "
     "This does not show they are the same person or who that person is."
 )
+DETAIL_CAVEAT = (
+    "Lead only, not proof: we invented this detail and told it to only one of these accounts, and the other repeated it. "
+    "They may share what victims tell them. This does not show they are the same person or who that person is."
+)
 STRENGTH = {"upi_id": "strong", "phone": "medium", "bank_account": "strong", "email": "medium", "url": "weak"}
 # Links everyone shares; matching on them is noise.
 COMMON_HOSTS = {"google.com", "youtube.com", "youtu.be", "facebook.com", "instagram.com", "whatsapp.com"}
@@ -20,6 +24,13 @@ class Hit(NamedTuple):
     conversations: tuple[str, str]
     strength: str
     caveat: str = CAVEAT
+
+
+def make_hit(one: str, other: str, kind: str, value: str, simulated: bool, strength: str, caveat: str = CAVEAT) -> Hit:
+    """The same pair and value always get the same ``hit_id``."""
+    pair = tuple(sorted((one, other)))
+    key = "\x1f".join((*pair, kind, value, str(simulated)))
+    return Hit("hit-" + hashlib.sha256(key.encode()).hexdigest()[:32], kind, value, pair, strength, caveat)
 
 
 class Index:
@@ -46,13 +57,8 @@ class Index:
             "AND conversation!=? ORDER BY conversation",
             (simulated, kind, value_norm, conversation_id),
         )
-        hits = []
-        for (other,) in others:
-            pair = tuple(sorted((conversation_id, other)))
-            key = "\x1f".join((*pair, kind, value_norm, str(simulated)))
-            hit_id = "hit-" + hashlib.sha256(key.encode()).hexdigest()[:32]
-            hits.append(Hit(hit_id, kind, value_norm, pair, STRENGTH.get(kind, "weak")))
-        return hits
+        return [make_hit(conversation_id, other, kind, value_norm, simulated, STRENGTH.get(kind, "weak"))
+                for (other,) in others]
 
     def profile(self, conversation_id: str) -> dict[str, list[str]]:
         """Every value seen in one conversation, grouped by type."""
