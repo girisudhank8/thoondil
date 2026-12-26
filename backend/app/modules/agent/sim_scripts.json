@@ -1,0 +1,105 @@
+{
+  "lines": {
+    "english": {
+      "give": {
+        "payment_identifier": "UPI ID is {value} for the payment.",
+        "alternate_contact": "Message my senior on Telegram {value} also.",
+        "platform_or_website": "Everything is on {value} only.",
+        "operator_names": "I am {value} here.",
+        "claimed_location": "We are in {value} only."
+      },
+      "dodge": ["Why do you need that now?", "I will tell you that later, first listen."],
+      "nag": ["Hello, are you there?", "Please reply fast.", "Time is running out."]
+    },
+    "tanglish": {
+      "give": {
+        "payment_identifier": "UPI ID {value} ku anuppunga.",
+        "alternate_contact": "En senior oda Telegram {value} la pesunga.",
+        "platform_or_website": "Ellam {value} la dhaan iruku.",
+        "operator_names": "Naan {value} la irundhu pesuren.",
+        "claimed_location": "Naanga {value} la dhaan irukom."
+      },
+      "dodge": ["Adhu edhukku ippo? Mudhalla kelunga.", "Adha apram solren, wait pannunga."],
+      "nag": ["Hello, irukeengala?", "Seekiram reply pannunga.", "Time illa, sollunga."]
+    },
+    "tamil": {
+      "give": {
+        "payment_identifier": "UPI ID {value} க்கு அனுப்புங்க.",
+        "alternate_contact": "எங்க சீனியர் டெலிகிராம் {value} ல பேசுங்க.",
+        "platform_or_website": "எல்லாம் {value} ல இருக்கு.",
+        "operator_names": "நான் {value} ல இருந்து பேசுறேன்.",
+        "claimed_location": "நாங்க {value} ல இருக்கோம்."
+      },
+      "dodge": ["அது எதுக்கு இப்போ? முதல்ல கேளுங்க.", "அதை அப்புறம் சொல்றேன்."],
+      "nag": ["ஹலோ, இருக்கீங்களா?", "சீக்கிரம் பதில் சொல்லுங்க.", "நேரம் இல்லை."]
+    }
+  },
+  "scripts": [
+    {
+      "id": "task_job_tanglish", "label": "Part-time task job", "language": "tanglish", "scam_type": "task_job",
+      "opener": ["Hi, part time job iruku. Daily 500 rs earn pannalam.", "Vanakkam, veetla irundhe part time velai iruku, interested ah?"],
+      "pitch": ["YouTube video like panna podhum, oru task ku 50 rs tharom.",
+                "Register panna unga number ku OTP varum, adha sollunga.",
+                "Adutha task ku 500 rs deposit pannunga, udane thirumba varum.",
+                "Neraya per join pannitaanga, neenga dhaan late."],
+      "secrets": {"payment_identifier": "taskpay@simbank", "alternate_contact": "t.me/sim_task_desk",
+                  "platform_or_website": "taskhub-sim.test", "operator_names": "Ravi, Simtara Tasks",
+                  "claimed_location": "Coimbatore"}
+    },
+    {
+      "id": "digital_arrest_english", "label": "Fake police (digital arrest)", "language": "english", "scam_type": "digital_arrest",
+      "opener": ["This is the cyber cell. Your number is linked to an illegal parcel case.", "Inspector speaking. There is a warrant in your name for money laundering."],
+      "pitch": ["Do not tell anyone about this. You will be arrested today.",
+                "Come on a video call now and stay on the call.",
+                "Send your Aadhaar photo for verification.",
+                "Transfer the money for checking. It will be returned after the inquiry."],
+      "secrets": {"payment_identifier": "verifydesk@simbank", "alternate_contact": "t.me/sim_inquiry_cell",
+                  "platform_or_website": "case-check-sim.test", "operator_names": "Officer Verma, Sim Inquiry Unit",
+                  "claimed_location": "Mumbai"}
+    },
+    {
+      "id": "investment_english", "label": "Stock tips group", "language": "english", "scam_type": "investment",
+      "opener": ["Welcome to our VIP stock group. Members made big profits last month.", "Hello, do you invest in shares? Our trading group gives sure profit."],
+      "pitch": ["Our head office is in Mumbai and we have thousands of members.",
+                "Minimum investment is only 10,000 rs. Profit is guaranteed.",
+                "Seats are closing today. Deposit now to get the VIP tips.",
+                "Other members already got double returns this week."],
+      "secrets": {"payment_identifier": "viptrade@simbank", "alternate_contact": "t.me/sim_vip_tips",
+                  "platform_or_website": "viptrade-sim.test", "operator_names": "Anita, Simvest Advisory",
+                  "claimed_location": "Hyderabad"}
+    },
+    {
+      "id": "loan_tanglish", "label": "Instant loan app", "language": "tanglish", "scam_type": "loan_app",
+      "opener": ["Unga loan approve aayiduchu, udane panam varum.", "Instant loan venuma? Documents romba kammi dhaan."],
+      "pitch": ["Loan ku Aadhaar photo anuppunga.",
+                "Loan amount varanum na mudhalla processing fees 900 rs pay pannunga.",
+                "AnyDesk install pannunga, naan loan form fill panren.",
+                "Innaikku pannala na loan cancel aayidum."],
+      "secrets": {"payment_identifier": "quickloan@simbank", "alternate_contact": "t.me/sim_loan_help",
+                  "platform_or_website": "quickloan-sim.test", "operator_names": "Karthik, Simcash Loans",
+                  "claimed_location": "Bengaluru"}
+    },
+    {
+      "id": "kyc_tamil", "label": "Bank KYC update", "language": "tamil", "scam_type": "kyc_utility",
+      "opener": ["வணக்கம், உங்க வங்கி KYC முடிஞ்சு போச்சு.", "உங்க KYC புதுப்பிக்கணும், இல்லனா கணக்கு முடக்கப்படும்."],
+      "pitch": ["இன்னைக்கு KYC பண்ணலனா கணக்கு முடக்கப்படும்.",
+                "உங்க போனுக்கு வந்த OTP எண்ணை சொல்லுங்க.",
+                "KYC கட்டணம் 100 ரூபாய் மட்டும்.",
+                "சீக்கிரம் பண்ணுங்க, நேரம் இல்லை."],
+      "secrets": {"payment_identifier": "kycdesk@simbank", "alternate_contact": "t.me/sim_kyc_help",
+                  "platform_or_website": "kyc-update-sim.test", "operator_names": "சுரேஷ், சிம் பேங்க்",
+                  "claimed_location": "சென்னை"}
+    },
+    {
+      "id": "parcel_english", "label": "Parcel held at customs", "language": "english", "scam_type": "parcel_fee",
+      "opener": ["Hello, your parcel from abroad is held at customs.", "Your courier package has a gift inside. Customs has stopped it."],
+      "pitch": ["You must pay the clearance fee of 2,500 rs today.",
+                "Why so many questions? Are you a bot or police?",
+                "If you do not pay, the parcel goes back and you pay a penalty.",
+                "Last chance to release the gift parcel."],
+      "secrets": {"payment_identifier": "clearance@simbank", "alternate_contact": "t.me/sim_parcel_desk",
+                  "platform_or_website": "parcel-track-sim.test", "operator_names": "Mr. Dinesh, Simway Couriers",
+                  "claimed_location": "Delhi"}
+    }
+  ]
+}

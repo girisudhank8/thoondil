@@ -2,6 +2,7 @@ import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.models.engagement import EngagementRow, InMemoryEngagementRepo
+from app.modules.agent.analysis import persona_conflicts
 from app.modules.agent.graph import AgentDeps, build_graph, handle_inbound
 from app.modules.agent.personas import DEFAULT_PERSONA, PERSONAS, SAFETY_RULES, persona_prompt
 from app.modules.agent.ports import RecordingPublisher
@@ -83,3 +84,42 @@ def test_without_a_persona_store_drafts_carry_no_persona():
                                   clock=lambda: T0), InMemorySaver())
     handle_inbound(graph, make_msg("msg_1", "hi"))
     assert drafter.personas == [None] and drafts(pub)[-1].persona is None
+
+
+def test_every_persona_has_a_fixed_card_in_its_prompt():
+    keys = {"Name", "Age", "Lives in", "Work", "Family", "Phone"}
+    assert len({p.facts["Name"] for p in PERSONAS.values()}) == len(PERSONAS)
+    for pid, persona in PERSONAS.items():
+        assert set(persona.facts) == keys
+        prompt = persona_prompt(pid)
+        assert all(f"{k}: {v}" in prompt for k, v in persona.facts.items())
+        assert "never contradict them" in prompt
+
+
+@pytest.mark.parametrize("text, fact", [
+    ("I am 45 years old", "Age"), ("Enakku 45 vayasu", "Age"), ("எனக்கு 45 வயசு", "Age"),
+    ("My name is Ravi", "Name"), ("En peru Ravi", "Name"),
+    ("I live in Madurai", "Lives in"), ("I'm from Chennai", "Lives in"), ("Naan Madurai la iruken", "Lives in"),
+])
+def test_draft_that_contradicts_the_card_is_named(text, fact):
+    [problem] = persona_conflicts(text, "student")
+    assert fact in problem and PERSONAS["student"].facts[fact] in problem
+
+
+@pytest.mark.parametrize("text", [
+    "I am 21 years old", "My name is Kavya", "Naan Trichy la iruken", "I'm from Tiruchirappalli", "I am 5 mins late",
+    "My name is not important", "Is your office in Chennai?", "Your age 45 ah?", "I'm from a small family",
+])
+def test_draft_that_fits_the_card_or_says_nothing_about_it_passes(text):
+    assert persona_conflicts(text, "student") == []
+
+
+def test_conflict_is_shown_on_the_draft(r):
+    from app.modules.agent.stores import RedisLedgerStore
+    pub = RecordingPublisher()
+    deps = AgentDeps(drafter=FakeDrafter(["I live in Chennai"]), publisher=pub, clock=lambda: T0,
+                     engagements=InMemoryEngagementRepo([EngagementRow("eng_1", "TNCCPS/2026/0001", S.ACTIVE)]),
+                     ledger=RedisLedgerStore(r), personas=RedisPersonaStore(r))
+    handle_inbound(build_graph(deps, InMemorySaver()), make_msg("msg_1", "Where are you from?"))
+    [draft] = drafts(pub)
+    assert "Chennai" in draft.insight.persona_conflicts[0]

@@ -71,13 +71,12 @@ def test_ledger_entries_ordered_by_slot_priority(ledger):
 def test_objectives_hint_text():
     assert objectives_hint([]) is None
     hint = objectives_hint(["payment_identifier", "claimed_location"])
-    assert hint == ("You still do not know: " + SLOT_PHRASES["payment_identifier"] + "; "
-                    + SLOT_PHRASES["claimed_location"]
-                    + ". If it fits naturally, steer toward the first one. Ask for only one thing at a time.")
+    assert SLOT_PHRASES["payment_identifier"] in hint and "only question" in hint
+    assert SLOT_PHRASES["claimed_location"] not in hint  # naming several made the model ask them all
 
 
 def test_build_messages_appends_hint():
-    turns = [{"role": "suspect", "text": "hi", "message_id": "m1"}]
+    turns = [{"role": "suspect", "text": "500", "message_id": "m1"}]  # no words, so no language rule
     assert build_messages(turns, "P")[0]["content"] == "P"
     assert build_messages(turns, "P", hint="H")[0]["content"] == "P\n\nH"
 
@@ -98,6 +97,7 @@ def test_stub_uses_missing_slots():
 
 class FakeMessage:
     def __init__(self, content):
+        self.done_reason = "stop"
         self.message = type("M", (), {"content": content})()
 
 

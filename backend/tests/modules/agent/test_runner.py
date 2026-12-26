@@ -1,3 +1,4 @@
+import redis
 import pytest
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -17,7 +18,7 @@ class FlakyDrafter(StubDrafter):
     def __init__(self):
         self.down = False
 
-    def draft(self, turns, missing=None, persona=None):
+    def draft(self, turns, missing=None, persona=None, plan=None):
         if self.down:
             raise DrafterError("ollama down")
         return super().draft(turns, missing)
@@ -113,3 +114,9 @@ def test_messages_sent_before_start_are_processed(r):
     runner.ensure_groups()
     assert runner.run_once() == 1
     assert r.xlen(topics.DRAFT_PENDING) == 1
+
+
+def test_waiting_for_messages_ends_before_the_redis_client_gives_up():
+    client = redis.Redis.from_url("redis://127.0.0.1:1/0")
+    timeout_s = client.connection_pool.make_connection().socket_timeout
+    assert timeout_s is None or Settings(_env_file=None).block_ms < timeout_s * 1000

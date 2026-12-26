@@ -19,10 +19,12 @@ class FakeDrafter:
         self.calls = []
         self.missing = []
         self.personas = []
+        self.plans = []
 
-    def draft(self, turns, missing=None, persona=None):
+    def draft(self, turns, missing=None, persona=None, plan=None):
         self.calls.append([dict(t) for t in turns])
         self.personas.append(persona)
+        self.plans.append(plan)
         self.missing.append(None if missing is None else list(missing))
         if self.error:
             raise self.error
@@ -70,6 +72,7 @@ def test_approve_publishes_outbound_request(env):
     assert req.approved_by == "OFC-7" and req.text == d.text
     assert req.decision_trace_id == d.draft_id and req.policy_verdict == "send"
     assert req.origin == "ai_approved" and req.engagement_id == "eng_1" and req.not_before == T0
+    assert req.platform == "simulator"
 
 
 def test_edit_sends_officer_text(env):

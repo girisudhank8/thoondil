@@ -11,22 +11,23 @@ backend/
     models/              tables: engagement.py (+ engagements.sql, provisional; Module 4 owns it)
     schemas/             shared Pydantic message models every module uses (NormalizedMessage, ...)
     api/                 HTTP routes only, thin: engagements, conversations, drafts, meta
-                         (suspects.py and dashboard.py are empty, for Modules 3 and 4)
+                         (suspects.py is empty, for Module 3)
     modules/
-      connectors/        Module 1: platform adapters (not built here yet)
+      connectors/        Module 1: Telegram bot, and the send guard every connector uses
       agent/             Module 2: LangGraph agent, prompts, drafters, runner, CLI, officer console
       profiling/         Module 3: extraction and profiles (only a DEV stand-in extractor today)
-      browser_agent/     Module 4: e-commerce browser agent (not built here yet)
+      browser_agent/     Module 4: browser agent for websites, and the demo case
   tests/                 mirrors app/: schemas/, api/, models/, modules/agent/, modules/profiling/
   requirements.txt
   .env.example
-frontend/                Module 4 dashboard skeleton (Vite + React); /api is proxied to the backend
+frontend/                Module 4 dashboard (Vite + React); /api is proxied to the backend
+test_shops/              Shop C, a fake site we own for testing the browser agent
 docs/                    implementation plans
 docker-compose.yml       postgres + redis; ollama under the "llm" profile
 progress.md              what is done, what is left, what waits on the team
 ```
 
-Run every backend command from `backend/`.
+Run every backend command from `backend/`. Who owns what, and the contract between modules: [TEAMWORK.md](TEAMWORK.md).
 
 ## Light laptop (no Docker, no LLM)
 
@@ -54,13 +55,27 @@ Reply-quality check with the stub (the Tamil-script scenarios fail `script_match
 ..\.venv\Scripts\python -m app eval --drafter stub
 ```
 
+Practice against a simulated scammer. Each chat gets a score out of 100, and `experiment` compares agent behaviours on the same scammers. Both run in memory with placeholder replies, so they are free:
+
+```powershell
+..\.venv\Scripts\python -m app simulate --out practice.md
+```
+
+```powershell
+..\.venv\Scripts\python -m app experiment --out experiment.md
+```
+
+Add `--drafter groq` for real AI replies, and `--scammer model` to let Groq word the scammer's lines too. A run stops after 40 model requests unless you change `--max-requests`. The scammer's habits are our own assumptions, so scores compare versions of the agent; they do not prove how real scammers behave.
+
+In the console, **Practice chat** runs one such chat. **Officer lessons** lists what the agent could learn from your edits, and from rejections with a reason. Test a lesson, then click **Use**.
+
 Tests (Docker-backed `integration` tests are skipped by default):
 
 ```powershell
 ..\.venv\Scripts\python -m pytest
 ```
 
-## Frontend (Module 4 dashboard skeleton)
+## Frontend (Module 4 dashboard)
 
 Needs Node.js. With the backend running on port 8765:
 
@@ -70,12 +85,69 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. It has three pages (Dashboard, Conversations, Suspect detail) reading the backend's `/api`. Approving drafts stays in the officer console on port 8765.
+Open <http://localhost:5173>. It has four tabs: Overview, Links, Conversations and Identifiers. Approving drafts stays in the officer console on port 8765.
 
-## Teammate laptop (LLM-capable)
+### Demo with a sample case
+
+An invented case, marked as simulated, fills every chart. It runs in memory, so it needs no Docker and no LLM. From `backend\`:
+
+```powershell
+..\.venv\Scripts\python -m app.modules.browser_agent demo
+```
+
+Start the frontend as above and sign in with any officer ID and the code `thoondil-demo`. Outside the demo, set `DASHBOARD_ACCESS_CODE` in `backend\.env`. Until you do, nobody can sign in.
+
+The sign-in covers the dashboard's own data and match decisions. The officer console on port 8765 still has no login, so keep that port on this computer.
+
+## Browser agent and Shop C (Module 4)
+
+Shop C is a fake job portal we own. A teammate plays the scammer at `/admin`, and can also make the site show a CAPTCHA, login or payment step to test the stops.
+
+```powershell
+..\.venv\Scripts\python -m pip install -r app\modules\browser_agent\requirements.txt
+..\.venv\Scripts\python -m playwright install chromium
+..\.venv\Scripts\python ..\test_shops\shop_c\app.py                 # terminal 1: http://127.0.0.1:8770
+..\.venv\Scripts\python -m app.modules.browser_agent demo --shop     # terminal 2, in memory
+```
+
+With Redis and Postgres, use `run` in place of `demo --shop`. Set `WEBSITE_ENGAGEMENT_ID=eng_shop_c` in `.env`, then create the engagement:
+
+```powershell
+..\.venv\Scripts\python -m app seed-engagement --id eng_shop_c --case-ref TNCCPS/2026/0142 --platform website --target http://127.0.0.1:8770
+```
+
+The browser opens only the engagement's target address. After a stop it does nothing more until an officer checks the page and restarts it. Screenshots, page copies and their SHA-256 hashes are saved in `backend\.browser_agent\<engagement>\evidence`.
+
+## Telegram bot (Module 1)
+
+Create a bot with @BotFather and put `TELEGRAM_BOT_TOKEN` and `TELEGRAM_ENGAGEMENT_ID` in `backend\.env`. The engagement must already exist. With Redis and Postgres up, run this from `backend\`:
+
+```powershell
+..\.venv\Scripts\python -m app.modules.connectors
+```
+
+It handles private chats that the other person started, and text and captions only.
+
+## Real model through Groq (any laptop with internet)
+
+Groq runs the model on its own servers, so no GPU is needed. **Suspect text and drafts leave this computer, so use it with test conversations only.** For real case data, use the local model in the next section.
+
+1. Copy `backend\.env.example` to `backend\.env`. Create a key at <https://console.groq.com/keys>, paste it after `GROQ_API_KEY=`, and set `DRAFTER=groq`. Git ignores `.env`; never commit the key.
+2. From `backend\`, check reply quality:
+
+   ```powershell
+   ..\.venv\Scripts\python -m app eval --drafter groq --out eval-groq.md
+   ```
+
+   To compare models, change `GROQ_MODEL` (for example to `qwen/qwen3.8-27b`) and run it again.
+3. For the live agent, start Postgres and Redis from the repo root with `docker compose --env-file backend\.env up -d`. Then follow step 4 onwards of the next section, with Groq drafts in place of Qwen3 ones.
+
+Groq limits requests per minute and per day (100 a day per model on the free plan, seen on 25 Dec 2026). If the limit is reached, set `GROQ_MODEL=openai/gpt-oss-20b`: it has its own allowance, and slightly weaker Tanglish. The agent waits out a short limit. When the daily limit is reached it keeps the message and tries again later.
+
+## Teammate laptop (local model through Ollama)
 
 1. Give Docker Desktop at least 8 GB of memory. Stop any natively running Ollama, because it also uses port 11434.
-2. Copy `backend\.env.example` to `backend\.env` and keep `DRAFTER=ollama`.
+2. Copy `backend\.env.example` to `backend\.env` and keep `DRAFTER=ollama` (the default). On a 4 GB GPU, `LLM_MODEL=qwen2.5-coder:3b` works as a stopgap. Avoid Ollama's `qwen3:4b`: it is a thinking-only version that writes its reasoning instead of a reply.
 3. Start the infrastructure and pull Qwen3 8B (the first pull is about 5 GB). Run this from the repo root; `--env-file` makes Compose read `backend\.env`:
 
    ```powershell

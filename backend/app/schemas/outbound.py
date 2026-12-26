@@ -16,6 +16,7 @@ class OutboundRequest(WireModel):
     case_ref: str
     engagement_id: str
     conversation_id: str
+    platform: str  # copied from the suspect's message; each connector sends only its own
     text: str
     not_before: AwareDatetime
     origin: Origin
