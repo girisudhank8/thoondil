@@ -160,6 +160,17 @@ def cmd_console(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_check(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from app.public import create_public_app
+
+    app = create_public_app()
+    print(f"Is this a scam? http://{args.host}:{args.port}  (public check only: no case data, nothing stored)")
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def cmd_seed_engagement(args: argparse.Namespace) -> int:
     repo = PostgresEngagementRepo(Settings().database_url)
     repo.upsert(EngagementRow(args.id, args.case_ref, EngagementState(args.state),
@@ -258,6 +269,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("console", help="live officer console")
     p.add_argument("--port", type=int, default=None)
     p.set_defaults(func=cmd_console)
+
+    p = sub.add_parser("check", help='the public "Is this a scam?" page on its own')
+    p.add_argument("--host", default="127.0.0.1", help="0.0.0.0 lets phones on the same Wi-Fi open it")
+    p.add_argument("--port", type=int, default=8770)
+    p.set_defaults(func=cmd_check)
 
     p = sub.add_parser("seed-engagement", help="create or update an engagement")
     p.add_argument("--id", required=True)

@@ -32,7 +32,7 @@ SCAM_CLUES: dict[ScamType, tuple[re.Pattern[str], ...]] = {
                    _rx(r"\bgift\b")),
     "kyc_utility": (_rx(r"\bkyc\b"), _rx(r"\b(?:electricity|eb bill|power cut|disconnect\w*)\b|மின் (?:கட்டண|இணைப்)"),
                     _rx(r"\b(?:sim|account) (?:will be )?block\w*|(?:கணக்கு|சிம்) \S*முடக்க"), _rx(r"\bcustomer care\b|\brefund\b")),
-    "investment": (_rx(r"\b(?:stocks?|shares?|trading|trade|ipo)\b"), _rx(r"\b(?:crypto|bitcoin|usdt|forex)\b"),
+    "investment": (_rx(r"\b(?:stocks?|shares|share (?:market|price|trading|tips?)|trading|trade|ipo)\b"), _rx(r"\b(?:crypto|bitcoin|usdt|forex)\b"),
                    _rx(r"\binvest\w*|முதலீடு"), _rx(r"\b(?:profits?|returns|double)\b|லாபம்")),
     "task_job": (_rx(r"\bpart[- ]?time\b|பகுதி நேர"), _rx(r"\bjobs?\b|\bvelai\b|வேலை"), _rx(r"\btasks?\b"),
                  _rx(r"\bwork from home\b|வீட்டிலிருந்தே"), _rx(r"\b(?:earn|like pannunga|subscribe)\b|சம்பாதி")),

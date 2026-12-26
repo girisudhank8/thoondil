@@ -112,3 +112,10 @@ def test_talking_about_a_city_is_not_a_place_claim():
     turns = [{"role": "suspect", "text": t, "message_id": t}
              for t in ("Our office is in Mumbai", "We have members in Hyderabad", "Are you in Chennai?")]
     assert analyze(turns).contradictions == []
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Share your OTP to continue", "unknown"), ("Please share it with me", "unknown"),
+    ("Buy these shares today", "investment"), ("Join our share market group", "investment")])
+def test_to_share_something_is_not_the_share_market(text, expected):
+    assert analyze([{"role": "suspect", "text": text, "message_id": "m1"}]).scam_type == expected

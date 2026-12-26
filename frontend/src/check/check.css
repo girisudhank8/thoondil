@@ -1,0 +1,60 @@
+/* Phone first: one column, large type, and the helpline always within reach of a thumb. */
+:root {
+  --ink: #12304a; --muted: #4d6170; --page: #f6f1e7; --panel: #fff; --rule: #d9d0bf;
+  --bad: #a81e1f; --warn: #ffc53d; --focus: #1f6fb2;
+  font: 400 1.125rem/1.5 "Anek Tamil Variable", "Nirmala UI", sans-serif;
+  color: var(--ink); background: var(--page);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+main { max-width: 40rem; margin: 0 auto; padding: 1rem 1.1rem 7rem; }
+button, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.langs { display: flex; justify-content: flex-end; }
+.langs button { border: 2px solid var(--ink); background: none; padding: 0.25rem 0.9rem; min-height: 2.75rem; }
+.langs button:first-child { border-radius: 6px 0 0 6px; border-right: 0; }
+.langs button:last-child { border-radius: 0 6px 6px 0; }
+.langs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+
+h1 { font-size: clamp(2.6rem, 11vw, 4.2rem); font-weight: 720; font-stretch: 82%; line-height: 1.05; letter-spacing: -0.015em; margin: 1.4rem 0 0.7rem; }
+.intro { font-size: 1.2rem; max-width: 34ch; }
+:lang(ta) .intro { max-width: none; }
+form { margin-top: 1.4rem; }
+form label { font-weight: 650; }
+textarea { display: block; width: 100%; margin: 0.35rem 0 0.4rem; padding: 0.8rem 0.9rem; border: 2px solid var(--ink); border-radius: 8px; background: var(--panel); resize: vertical; }
+textarea::placeholder { color: var(--muted); opacity: 1; }
+#privacy, .limit { color: var(--muted); font-size: 1rem; }
+.go { width: 100%; margin-top: 0.9rem; min-height: 3.6rem; border: 0; border-radius: 8px; background: var(--ink); color: #fff; font-size: 1.3rem; font-weight: 650; }
+.go:hover { background: #1d4566; }
+.go:disabled { opacity: 0.6; cursor: wait; }
+.examples { margin-top: 1.1rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.examples button, .again { background: none; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0.3rem 0.8rem; min-height: 2.75rem; }
+.examples button:hover, .again:hover { background: var(--panel); }
+.failed { margin-top: 1rem; color: var(--bad); font-weight: 650; }
+
+.verdict { scroll-margin-top: 0.8rem; margin: 1.6rem 0 1rem; background: var(--panel); border-radius: 10px; overflow: hidden; }
+.banner { padding: 1.2rem 1.2rem 1.3rem; display: grid; gap: 0.5rem; }
+.banner h2 { font-size: clamp(1.9rem, 8vw, 2.7rem); font-weight: 720; font-stretch: 85%; line-height: 1.1; outline: none; }
+.banner ul { padding-left: 1.2rem; }
+.danger .banner { background: var(--bad); color: #fff; }
+.careful .banner { background: var(--warn); }
+.unsure .banner { background: #dfe7eb; }
+.block { padding: 1.1rem 1.2rem; }
+.block + .block { border-top: 1px solid var(--rule); }
+.block h3 { font-size: 1.2rem; font-weight: 700; margin-bottom: 0.5rem; }
+.signs { list-style: none; display: grid; gap: 0.7rem; }
+.signs b { display: block; font-weight: 600; }
+.signs q { color: var(--muted); overflow-wrap: anywhere; }
+.block ol { padding-left: 1.4rem; display: grid; gap: 0.4rem; }
+.block ol li::marker { font-weight: 700; }
+.limit { margin-top: 1.2rem; }
+
+footer { position: fixed; inset: auto 0 0; background: var(--ink); padding: 0.6rem 1.1rem calc(0.6rem + env(safe-area-inset-bottom)); display: flex; justify-content: center; align-items: center; gap: 1.2rem; }
+footer a { white-space: nowrap; color: #fff; font-weight: 600; min-height: 2.75rem; display: inline-flex; align-items: center; }
+footer .call { background: var(--warn); color: var(--ink); text-decoration: none; border-radius: 6px; padding: 0 1.2rem; font-size: 1.25rem; font-weight: 700; }
+:lang(ta) footer { gap: 0.9rem; }
+:lang(ta) footer a { font-size: 1rem; }
+:lang(ta) footer .call { font-size: 1.1rem; padding: 0 0.9rem; }
