@@ -4,7 +4,7 @@ from typing import NamedTuple
 
 
 class Found(NamedTuple):
-    type: str  # "upi_id" | "phone" | "url"
+    type: str  # "upi_id" | "phone" | "url" | "email" | "bank_account" | "ifsc"
     value: str
     value_norm: str
     span: tuple[int, int]
@@ -57,8 +57,15 @@ def extract(text: str) -> list[Found]:
     for m in URL.finditer(text):
         value = m.group().rstrip(".,;:!?)]}")
         add("url", m.start(), value, _norm_url(value))
+    for m in re.finditer(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text):
+        add("email", m.start(), m.group(), m.group().lower())
     for m in UPI.finditer(text):
         add("upi_id", m.start(), m.group(), m.group().lower())
+    for m in re.finditer(r"\b[A-Z]{4}0[A-Z0-9]{6}\b", text, re.I | re.A):
+        add("ifsc", m.start(), m.group(), m.group().upper())
+    # Digits count as an account only when the text says so.
+    for m in re.finditer(r"\b(?:a/c|acc(?:oun)?t)(?: ?(?:no|number))?\b[ .:=-]*(?:is )?(\d{9,18})(?!\d)", text, re.I):
+        add("bank_account", m.start(1), m[1], m[1])
     for m in PHONE.finditer(text):
         add("phone", m.start(), m.group(), "+91" + re.sub(r"\D", "", m.group())[-10:])
     for m in HIDDEN_UPI.finditer(text):
