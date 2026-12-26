@@ -76,7 +76,8 @@ function Workspace({ officer, onSignedOut }) {
             <option value={0}>All dates</option><option value={1}>Last 24 hours</option>
             <option value={3}>Last 3 days</option><option value={7}>Last 7 days</option>
           </select></label>
-          {data.conversations.some((c) => c.simulated) && <p className="simulated">Simulated data. No real people or accounts.</p>}
+          {data.conversations.some((c) => c.simulated) && <p className="simulated">
+            {data.conversations.every((c) => c.simulated) ? "Simulated data. No real people or accounts." : "Includes simulated chats."}</p>}
         </div>
       )}
       <main>
