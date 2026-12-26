@@ -40,6 +40,12 @@ export const STOP_REASONS = {
 };
 export const reasonName = (r) => STOP_REASONS[r] || (r || "unknown reason").replaceAll("_", " ");
 
+/** A message in one line, with what it carried besides text. */
+export function said({ text, attached = [] }) {
+  if (!attached.length) return text;
+  return text.trim() ? `${text} (${attached.join(", ")})` : attached.join(", ");
+}
+
 export const valueKey = (i) => `${i.type}|${i.value_norm}`;
 
 export function applyFilters(data, { caseRef, platform, days }) {
@@ -88,7 +94,7 @@ export function sharedValues(indicators, matches) {
     }
   }
   return new Map([...distinctValues(indicators)].filter(([key, v]) =>
-    v.conversations.size > 1 && LINKING_SLOTS.has(v.slot)
+    v.conversations.size > 1 && LINKING_SLOTS.has(v.slot) && !key.startsWith("qr_payload|") // the payment ID inside it counts
     && !(verdicts.get(key) || ["none"]).every((d) => d === "rejected")));
 }
 

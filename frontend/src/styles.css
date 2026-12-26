@@ -145,6 +145,7 @@ tfoot th, tfoot td { position: static; color: var(--ink); font-weight: 600; bord
 .thread ol li:not(.suspect) { justify-self: end; text-align: right; }
 .thread ol li p { display: inline-block; text-align: left; padding: 0.45rem 0.8rem; border-radius: 3px 12px 12px 12px; background: #e3eef7; overflow-wrap: anywhere; }
 .thread ol li:not(.suspect) p { background: #ddf2ee; border-radius: 12px 3px 12px 12px; }
+.thread ol li p em { display: block; }
 .thread small { display: block; color: var(--muted); font-size: 0.85rem; }
 .not-sent { color: var(--bad); }
 mark { background: none; color: inherit; font-weight: 650; border-bottom: 2px solid var(--muted); }

@@ -2,7 +2,7 @@ import { LineChart } from "../components/charts.jsx";
 import { Figure } from "../components/chart-kit.jsx";
 import Lines from "../components/Lines.jsx";
 import {
-  SLOTS, byDay, distinctValues, duration, median, ms, platformName, reasonName, replyTimes, stamp, valueKey,
+  SLOTS, byDay, distinctValues, duration, median, ms, platformName, reasonName, replyTimes, said, stamp, valueKey,
 } from "../lib/derive.js";
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -79,7 +79,7 @@ export default function Dashboard({ data, open, go }) {
         legend={[["Suspect message", "var(--suspect)"], ["Our reply", "var(--ours)"], ["Identifier", "var(--muted)", "ring"],
           ["Shared identifier", "var(--shared)"], ["Confirmed match", "var(--shared)", "line"], ["Match waiting for review", "var(--shared)", "dash"]]}
         table={{ cols: ["Time", "Account", "From", "Message"], rows: [...messages].sort((a, b) => ms(a.at) - ms(b.at)).map((m) =>
-          [stamp(m.at), account.get(m.conversation_id), m.kind === "suspect" ? "Suspect" : m.kind === "ai" ? "AI" : "Officer", m.text]) }}>
+          [stamp(m.at), account.get(m.conversation_id), m.kind === "suspect" ? "Suspect" : m.kind === "ai" ? "AI" : "Officer", said(m)]) }}>
         <Lines data={data} onOpen={open} />
       </Figure>
 

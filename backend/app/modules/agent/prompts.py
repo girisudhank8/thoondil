@@ -6,6 +6,7 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, TypedDict
 
+from app.modules.agent.attachments import NOTE_RE
 from app.modules.agent.languages import Language
 from app.modules.agent.personas import DEFAULT_PERSONA, persona_prompt
 
@@ -57,7 +58,7 @@ LANGUAGE_RULES: dict[Language, str] = {
 def reply_language(turns: Sequence[Turn]) -> Language | None:
     """The language of their latest message that shows one. A single word such as
     "Ok" says little, so an earlier message decides; None for any other script."""
-    texts = [t["text"] for t in reversed(turns) if t["role"] == "suspect"]
+    texts = [NOTE_RE.sub("", t["text"]) for t in reversed(turns) if t["role"] == "suspect"]
     for text in texts:
         if _TAMIL_RE.search(text):
             return "tamil"

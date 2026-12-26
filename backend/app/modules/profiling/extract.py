@@ -1,13 +1,15 @@
 """Regex extraction. Spans index into the original, unedited text."""
 import re
 from typing import NamedTuple
+from urllib.parse import parse_qsl, urlsplit
 
 
 class Found(NamedTuple):
-    type: str  # "upi_id" | "phone" | "url" | "email" | "bank_account" | "ifsc"
+    type: str  # "upi_id" | "phone" | "url" | "email" | "bank_account" | "ifsc"; from a QR code also
+    #            "qr_payload" | "person_name"
     value: str
     value_norm: str
-    span: tuple[int, int]
+    span: tuple[int, int] | None  # None: read from a QR code, not from the text
     cls: str = "observed"  # "inference" when we had to decode a disguise
 
 
@@ -81,3 +83,26 @@ def extract(text: str) -> list[Found]:
     for m in re.finditer(r"(?<![\w.-])(?:www\.)?wa\.me/\+?(91[6-9]\d{9})(?!\d)", text, re.I):
         found.append(Found("phone", m[1], "+" + m[1], m.span(1), "observed"))
     return sorted(found, key=lambda f: f.span)
+
+
+# How a UPI code names a bank account instead of a UPI ID.
+ACCOUNT_PAYEE = re.compile(r"(\d{9,18})@([A-Z]{4}0[A-Z0-9]{6})\.ifsc\.npci", re.I | re.A)
+
+
+def extract_qr(payload: str) -> list[Found]:
+    """A payment code and its payee, or for any other code whatever its text gives."""
+    if not payload.lower().startswith("upi:"):
+        return [f._replace(span=None) for f in extract(payload)]
+    found = [Found("qr_payload", payload, payload, None)]
+    try:
+        fields = {k.lower(): v.strip() for k, v in parse_qsl(urlsplit(payload).query)}
+    except ValueError:
+        return found
+    payee, name = fields.get("pa", ""), fields.get("pn", "")
+    if m := ACCOUNT_PAYEE.fullmatch(payee):
+        found += [Found("bank_account", m[1], m[1], None), Found("ifsc", m[2], m[2].upper(), None)]
+    elif UPI.fullmatch(payee):
+        found.append(Found("upi_id", payee, payee.lower(), None))
+    if len(found) > 1 and name:  # whoever made the code typed this name
+        found.append(Found("person_name", name[:80], name[:80].lower(), None, "claim"))
+    return found

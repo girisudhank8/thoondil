@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyFilters, byDay, compressedScale, replyTimes, sharedValues } from "./derive.js";
+import { applyFilters, byDay, compressedScale, replyTimes, said, sharedValues } from "./derive.js";
 
 const msg = (conversation_id, kind, at) => ({ conversation_id, kind, at });
 const ind = (conversation_id, type, value_norm, slot) => ({ conversation_id, type, value_norm, slot, at: "2026-12-20T10:00:00Z" });
@@ -68,4 +68,17 @@ test("a filter never hides that an identifier is shared with an account outside 
   const out = applyFilters(data, { caseRef: "", platform: "website", days: 0 });
   assert.deepEqual([...out.shared.get("upi_id|x@y").conversations], ["a", "b"]);
   assert.equal(out.names.get("a"), "A");
+});
+
+test("a QR code is not counted next to the payment ID inside it", () => {
+  const code = "upi://pay?pa=x@y";
+  const shared = sharedValues(["a", "b"].flatMap((c) => [
+    ind(c, "qr_payload", code, "payment_identifier"), ind(c, "upi_id", "x@y", "payment_identifier")]), []);
+  assert.deepEqual([...shared.keys()], ["upi_id|x@y"]);
+});
+
+test("a message without text says what was sent", () => {
+  assert.equal(said({ text: "", attached: ["Photo"] }), "Photo");
+  assert.equal(said({ text: "Scan this", attached: ["Photo"] }), "Scan this (Photo)");
+  assert.equal(said({ text: "Hello" }), "Hello");
 });

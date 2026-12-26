@@ -1,5 +1,6 @@
 """Evidence packs: a conversation's records in a ZIP that shows any later change."""
 
+import base64
 import io
 import json
 import zipfile
@@ -11,7 +12,7 @@ from app.modules.agent.evidence import check_pack, issued_packs, make_pack
 from app.schemas import (
     CaseControl, CorrelationHit, DeliveryReceipt, MatchDecision, NormalizedMessage, encode, sha256_hex, topics,
 )
-from factories import T0, make_decision, make_draft, make_indicators, make_msg, make_outbound, xadd
+from factories import T0, make_decision, make_draft, make_indicators, make_msg, make_outbound, make_photo, xadd
 
 RAW = '{"message": {"text": "Pay 500 to quickdeals@okaxis"}}'
 
@@ -298,3 +299,23 @@ def test_odd_ids_make_safe_file_names(r):
     [name] = [n for n in names(made.data) if n.startswith("originals/")]
     assert ".." not in name and name.count("/") == 1
     assert check_pack(r, made.data).status == "intact"
+
+
+def test_pictures_are_in_the_pack_and_checked(r):
+    photo = make_photo("upi://pay?pa=quickdeals@okaxis")
+    seed(r, attachments=[photo])
+    r.hset("raw:telegram:files", photo.sha256, base64.b64encode(b"picture").decode())
+    made = pack(r)
+    name = f"originals/{photo.sha256}.jpg"
+    assert zipfile.ZipFile(io.BytesIO(made.data)).read(name) == b"picture"
+    assert made.info.warnings == []
+    report = read(made.data, "report.html")
+    assert "Photo with a QR code: upi://pay?pa=quickdeals@okaxis" in report and name in report
+
+    r.hset("raw:telegram:files", photo.sha256, base64.b64encode(b"another").decode())
+    [warning] = pack(r).info.warnings
+    assert "picture" in warning
+    r.hset("raw:telegram:files", photo.sha256, "not base64!")
+    assert len(pack(r).info.warnings) == 1
+    r.delete("raw:telegram:files")
+    assert len(pack(r).info.warnings) == 1

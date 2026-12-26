@@ -9,7 +9,7 @@ import redis
 from app.modules.agent.stores import RedisDecoyStore
 from app.modules.agent.views import read_topic
 from app.modules.profiling.correlate import DETAIL_CAVEAT, Hit, Index, make_hit
-from app.modules.profiling.extract import extract
+from app.modules.profiling.extract import extract, extract_qr
 from app.schemas import (
     CorrelationHit,
     Endpoint,
@@ -26,6 +26,8 @@ from app.schemas import (
 MEANING = {"upi_id": ("same_payee", 0.95), "phone": ("same_channel", 0.9),
            "bank_account": ("same_payee", 0.95), "email": ("same_channel", 0.9), "url": ("same_service", 0.7),
            "marked_detail": ("same_campaign", 0.8)}
+# A QR code matches through the payment ID inside it, and many people share a name.
+NOT_MATCHED = {"qr_payload", "person_name"}
 
 
 class ProfilingService:
@@ -39,17 +41,22 @@ class ProfilingService:
         if msg.direction != "inbound" or msg.author_role != "suspect" or msg.case_ref is None:
             return "ignored"
         ids = dict(case_ref=msg.case_ref, conversation_id=msg.conversation_id)
-        indicators = [Indicator(
+        found = [("regex", sha256_hex(msg.text), f) for f in extract(msg.text)]
+        found += [("qr", a.sha256, f) for a in msg.attachments for code in a.qr for f in extract_qr(code)]
+        by_id = {}
+        for source, digest, f in found:
             # built from the message and the place in it, so a repeat gets the same ID
-            indicator_id="ind_" + sha256_hex(f"{msg.message_id}|{f.type}|{f.span[0]}|{f.value_norm}")[:32],
-            source_message_id=msg.message_id, source_sha256=sha256_hex(msg.text), type=f.type,
-            value=f.value, value_norm=f.value_norm, cls=f.cls, span=f.span, detector=f"regex.{f.type}",
-            valid_format=True, confidence=0.9 if f.cls == "observed" else 0.6, pass_="detectors", **ids,
-        ) for f in extract(msg.text)]
+            place = f.span[0] if f.span else source
+            iid = "ind_" + sha256_hex(f"{msg.message_id}|{f.type}|{place}|{f.value_norm}")[:32]
+            by_id.setdefault(iid, Indicator(
+                indicator_id=iid, source_message_id=msg.message_id, source_sha256=digest, type=f.type,
+                value=f.value, value_norm=f.value_norm, cls=f.cls, span=f.span, detector=f"{source}.{f.type}",
+                valid_format=True, confidence=0.9 if f.cls == "observed" else 0.6, pass_="detectors", **ids))
+        indicators = list(by_id.values())
         if indicators:
             self._r.xadd(topics.INDICATORS_EXTRACTED, encode(IndicatorsExtracted(
                 message_id=msg.message_id, pass_="detectors", indicators=indicators, **ids)))
-        hits = {h.hit_id: h for ind in indicators for h in self._index.add(
+        hits = {h.hit_id: h for ind in indicators if ind.type not in NOT_MATCHED for h in self._index.add(
             msg.conversation_id, ind.type, ind.value_norm, msg.simulated)}
         # A repeated marked detail is a match but no indicator: we made it up, the suspect did not reveal it.
         for decoy in self._decoys.repeated_in(msg.text, msg.conversation_id, simulated=msg.simulated):

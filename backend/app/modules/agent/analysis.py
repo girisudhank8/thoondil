@@ -66,7 +66,7 @@ ALERTS: dict[AlertKind, tuple[re.Pattern[str], bool, str]] = {
             r"|\b(?:call|contact|message|msg|whatsapp|text)\b[^.\n]{0,40}?(?<!\d)(?:\+91[ -]?)?[6-9]\d{9}(?!\d)"),
         False, "Names another account or number. Contacting it needs a new approval."),
     "payment_demand": (
-        _rx(r"(?<!\bwe )(?<!\bwill )\bpay\b|\b(?:deposit|transfer|fees?|penalty|recharge|minimum investment)\b"
+        _rx(r"(?<!\bwe )(?<!\bwill )\bpay\b|\bpayment qr code\b|\b(?:deposit|transfer|fees?|penalty|recharge|minimum investment)\b"
             r"|கட்டணம்|பணம் (?:அனுப்ப|செலுத்த)"),
         False, "Asks for money. The agent never pays or agrees to pay."),
     "link": (LINK_RE, False, "Sent a link. Do not open it."),

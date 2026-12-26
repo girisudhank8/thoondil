@@ -225,7 +225,8 @@ function renderTranscript() {
   list.replaceChildren(
     ...state.transcript.map((item) =>
       el("li", { class: `bubble-row ${item.kind}` },
-        el("div", { class: "bubble" }, item.text),
+        el("div", { class: "bubble" }, item.text,
+          ...(item.attached || []).map((a) => el("div", { class: "attached" }, a))),
         el("div", { class: "bubble-meta" },
           ({ suspect: "Suspect", ai: "AI (approved)", investigator: "Officer (manual)" })[item.kind] || item.kind,
           "·",

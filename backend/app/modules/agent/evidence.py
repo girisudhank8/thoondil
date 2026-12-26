@@ -16,6 +16,7 @@ It cannot show that nobody changed Redis before that, beyond the hashes compared
 
 from __future__ import annotations
 
+import base64
 import io
 import re
 import zipfile
@@ -29,7 +30,7 @@ from pydantic import BaseModel, ValidationError
 
 from app.modules.agent.views import entry_key, transcript
 from app.schemas import (
-    GENESIS_HASH, PAYLOAD_FIELD, CaseControl, ContractError, CorrelationHit, DeliveryReceipt, DraftDecision, DraftOutcome,
+    GENESIS_HASH, PAYLOAD_FIELD, Attachment, CaseControl, ContractError, CorrelationHit, DeliveryReceipt, DraftDecision, DraftOutcome,
     DraftPending, IndicatorsExtracted, MatchDecision, NormalizedMessage, OutboundRequest, Sha256Hex, WireModel,
     chain_link, decode, new_id, sha256_hex, topics,
 )
@@ -147,6 +148,16 @@ def _stored(r: redis.Redis, ref: str | None, field: str) -> str | None:
 def _originals(r: redis.Redis, inbound: Sequence[NormalizedMessage]) -> tuple[dict[str, bytes], list[str]]:
     files: dict[str, bytes] = {}
     warnings = []
+    for att in (a for m in inbound for a in m.attachments):
+        kept = _stored(r, att.ref, att.sha256)
+        try:
+            picture = base64.b64decode(kept or "", validate=True)
+        except ValueError:
+            picture = b""
+        if sha256_hex(picture) != att.sha256:
+            warnings.append(f"The picture {att.sha256[:12]} is no longer stored as it was received.")
+        if picture:
+            files[_picture_name(att)] = picture
     for msg in inbound:
         if not (msg.raw_ref or "").startswith("redis:"):
             continue  # a web page saved by the browser agent; its hash is in the report
@@ -159,6 +170,10 @@ def _originals(r: redis.Redis, inbound: Sequence[NormalizedMessage]) -> tuple[di
                             "taken when it was received.")
         files[f"originals/{_file_name(msg.message_id)}.json"] = raw.encode()
     return files, warnings
+
+
+def _picture_name(att: Attachment) -> str:
+    return f"originals/{att.sha256}.{ {'image/png': 'png', 'image/webp': 'webp'}.get(att.mime, 'jpg')}"
 
 
 def _file_name(message_id: str) -> str:
@@ -205,7 +220,7 @@ def make_pack(r: redis.Redis, conversation_id: str, *, officer_id: str, at: date
     )
     files = {"records.jsonl": "".join(rec.model_dump_json() + "\n" for rec in records).encode(), **originals}
     hashes = {name: sha256_hex(content) for name, content in files.items()}
-    compared = _compared(len(originals), len(inbound), texts)
+    compared = _compared(sum(name.endswith(".json") for name in originals), len(inbound), texts)
     files["report.html"] = _report(PackFacts(**facts), entries, inbound, hashes, compared).encode()
     files["certificate-details.html"] = _certificate(PackFacts(**facts), hashes).encode()
     manifest = Manifest(**facts, files={name: sha256_hex(content) for name, content in files.items()})
@@ -373,11 +388,15 @@ def _report(facts: PackFacts, entries: Sequence[_Entry], inbound: Sequence[Norma
     requests = {q.request_id: q for q in of(OutboundRequest)}
     chat = transcript(facts.conversation_id, [("0-0", m) for m in inbound],
                       [("0-0", q) for q in requests.values()], [("0-0", d) for d in of(DeliveryReceipt)])
+    pictures = {m.message_id: m.attachments for m in inbound}
     number = {item.message_id: str(n) for n, item in enumerate(chat, 1)}
 
     chat_rows = []
     for item in chat:
         text = f"<div class='text'>{escape(item.text)}</div>"
+        text += "".join(f"<div class='note'>{escape(a)}</div>" for a in item.attached)
+        text += "".join(f"<div class='note'>File: <code>{escape(_picture_name(a))}</code></div>"
+                        for a in pictures.get(item.message_id, ()))
         if item.kind == "suspect":
             who, approved = escape(facts.account), ""
         else:

@@ -2,20 +2,24 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 import redis
 
 from app.models.engagement import EngagementRow
 from app.modules.connectors.outbox import SendFailed
+from app.modules.connectors.qr import read_qr
 from app.schemas import (
     LINK_RE,
+    Attachment,
     NormalizedMessage,
     OutboundRequest,
     Sender,
@@ -28,7 +32,10 @@ log = logging.getLogger(__name__)
 PLATFORM = "telegram"
 CHATS = "telegram:chats"  # conversation_id -> chat id, for every chat a suspect started
 RAW = "raw:telegram"  # message_id -> the update exactly as received
+FILES = "raw:telegram:files"  # SHA-256 -> a picture as received, in base64
 ATTEMPTS = 3
+MAX_FILE_BYTES = 10_000_000
+PICTURES = {"image/jpeg", "image/png", "image/webp"}  # anything else a suspect sends is never downloaded
 
 
 class BotApi:
@@ -38,6 +45,7 @@ class BotApi:
     def __init__(self, token: str, client: httpx.Client | None = None,
                  sleep: Callable[[float], None] = time.sleep) -> None:
         self._base = f"https://api.telegram.org/bot{token}/"
+        self._files = f"https://api.telegram.org/file/bot{token}/"
         self._http = client or httpx.Client(timeout=httpx.Timeout(40, connect=10))
         self._sleep = sleep
 
@@ -60,6 +68,22 @@ class BotApi:
                 self._sleep(body.get("parameters", {}).get("retry_after", 1))
                 continue
             raise SendFailed("platform_refused", body.get("description"))
+
+    def download(self, file_id: str) -> bytes:
+        """SendFailed when the file is gone, unreachable or over ``MAX_FILE_BYTES``."""
+        path = self.call("getFile", file_id=file_id)["file_path"]
+        data = bytearray()
+        try:
+            with self._http.stream("GET", self._files + quote(path)) as resp:
+                if resp.status_code != 200:
+                    raise SendFailed("file_unavailable", f"HTTP {resp.status_code}")
+                for chunk in resp.iter_bytes():
+                    data += chunk
+                    if len(data) > MAX_FILE_BYTES:
+                        raise SendFailed("file_too_large")
+        except httpx.HTTPError as exc:
+            raise SendFailed("file_unavailable", type(exc).__name__) from None
+        return bytes(data)
 
 
 class TelegramConnector:
@@ -113,9 +137,30 @@ class TelegramConnector:
             sent_at=datetime.fromtimestamp(message["date"], timezone.utc),
             received_at=self._clock(), text=text,
             links=[m.group() for m in LINK_RE.finditer(text)],
+            attachments=self._pictures(message, message_id),
             raw_ref=f"redis:{RAW}:{message_id}", raw_sha256=sha256_hex(raw),
         )))
         log.info("received %s", message_id)
+
+    def _pictures(self, message: dict[str, Any], message_id: str) -> list[Attachment]:
+        """The photo in the message, kept as received. Without it the message still counts."""
+        sizes = [p for p in message.get("photo") or [] if p.get("file_size", 0) <= MAX_FILE_BYTES]
+        document = message.get("document") or {}
+        if sizes:  # Telegram offers several sizes, and turns every photo into a JPEG
+            file_id, mime = max(sizes, key=lambda p: p["width"] * p["height"])["file_id"], "image/jpeg"
+        elif document.get("mime_type") in PICTURES:
+            file_id, mime = document["file_id"], document["mime_type"]
+        else:
+            return []
+        try:
+            data = self.api.download(file_id)
+        except SendFailed as exc:
+            log.warning("no picture for %s: %s", message_id, exc)
+            return []
+        digest = sha256_hex(data)
+        self._r.hsetnx(FILES, digest, base64.b64encode(data).decode())
+        return [Attachment(type="photo", mime=mime, size=len(data), ref=f"redis:{FILES}:{digest}",
+                           sha256=digest, qr=read_qr(data))]
 
     def knows(self, conversation_id: str) -> bool:
         return bool(self._r.hexists(CHATS, conversation_id))

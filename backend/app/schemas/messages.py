@@ -26,6 +26,7 @@ class Attachment(WireModel):
     size: int = Field(alias="bytes", ge=0)
     ref: str
     sha256: Sha256Hex
+    qr: list[str] = []  # the text of each QR code in the picture, exactly as read
 
 
 class NormalizedMessage(WireModel):

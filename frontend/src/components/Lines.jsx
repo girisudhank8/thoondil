@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { compressedScale, dayKey, dayLabel, ms, platformName, stamp, typeName, valueKey } from "../lib/derive.js";
+import { compressedScale, dayKey, dayLabel, ms, platformName, said, stamp, typeName, valueKey } from "../lib/derive.js";
 import { Empty, useTip, useWidth } from "./chart-kit.jsx";
 
 const LANE = 80;
@@ -70,7 +70,7 @@ export default function Lines({ data, onOpen }) {
                     fill={m.kind === "suspect" ? "var(--suspect)" : "var(--ours)"} stroke="#fff" strokeWidth="1.5"
                     opacity={focus ? 0.35 : 1}
                     {...tip(<><strong>{m.kind === "suspect" ? c.account : m.kind === "ai" ? "AI reply" : "Officer reply"}</strong>
-                      <span>{m.text}</span><small>{stamp(m.at)}</small></>)} />
+                      <span>{said(m)}</span><small>{stamp(m.at)}</small></>)} />
                 ))}
               </g>
             );
