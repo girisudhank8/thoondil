@@ -22,7 +22,8 @@ from app.schemas import (
     topics,
 )
 
-MEANING = {"upi_id": ("same_payee", 0.95), "phone": ("same_channel", 0.9), "url": ("same_service", 0.7)}
+MEANING = {"upi_id": ("same_payee", 0.95), "phone": ("same_channel", 0.9),
+           "bank_account": ("same_payee", 0.95), "email": ("same_channel", 0.9), "url": ("same_service", 0.7)}
 
 
 class ProfilingService:

@@ -8,7 +8,7 @@ CAVEAT = (
     "Lead only: two conversations mention the same value. "
     "This does not show they are the same person or who that person is."
 )
-STRENGTH = {"upi_id": "strong", "phone": "medium", "url": "weak"}
+STRENGTH = {"upi_id": "strong", "phone": "medium", "bank_account": "strong", "email": "medium", "url": "weak"}
 # Links everyone shares; matching on them is noise.
 COMMON_HOSTS = {"google.com", "youtube.com", "youtu.be", "facebook.com", "instagram.com", "whatsapp.com"}
 
@@ -36,6 +36,9 @@ class Index:
                 "INSERT OR IGNORE INTO seen VALUES (?,?,?,?)",
                 (simulated, kind, value_norm, conversation_id),
             )
+        # An IFSC code names a bank branch that many people share.
+        if kind == "ifsc":
+            return []
         if kind == "url" and (urlsplit(value_norm).hostname or "").removeprefix("www.") in COMMON_HOSTS:
             return []
         others = self._db.execute(

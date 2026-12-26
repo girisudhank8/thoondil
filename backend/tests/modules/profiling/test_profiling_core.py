@@ -14,7 +14,7 @@ def test_upi_normalised_and_span_exact():
 
 
 def test_email_is_not_upi():
-    assert norms("mail me a.b@gmail.com") == []
+    assert norms("mail me a.b@gmail.com") == [("email", "a.b@gmail.com")]
 
 
 def test_phone_formats_match():
@@ -70,3 +70,12 @@ def test_readme_demo_message():
     assert norms(text) == [("upi_id", "quickdeals@okaxis"),
                            ("url", "http://wa.me/919876543210"),
                            ("phone", "+919876543210")]
+
+
+def test_bank_account_and_ifsc():
+    assert norms("A/c no: 123456789012 IFSC sbin0001234") == [
+        ("bank_account", "123456789012"), ("ifsc", "SBIN0001234")]
+    assert Index().add("a", "ifsc", "SBIN0001234", False) == []
+    i = Index()
+    i.add("a", "ifsc", "SBIN0001234", False)
+    assert i.add("b", "ifsc", "SBIN0001234", False) == []
