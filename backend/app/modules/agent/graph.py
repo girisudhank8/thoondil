@@ -36,6 +36,7 @@ from app.schemas import (
     sha256_hex,
     topics,
 )
+from app.modules.agent.attachments import for_model
 from app.modules.agent.drafter import Drafter
 from app.models.engagement import EngagementRepo
 from app.modules.agent.analysis import DISCLOSURE_RE, REFUSAL_RE, persona_conflicts, unanswered
@@ -136,7 +137,7 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
 
     def ingest(state: ConversationState) -> dict[str, Any]:
         msg = NormalizedMessage.model_validate(state["incoming"])
-        turn: Turn = {"role": "suspect", "text": msg.text, "message_id": msg.message_id}
+        turn: Turn = {"role": "suspect", "text": for_model(msg), "message_id": msg.message_id}
         # Officer replies sent while taken over came before this message; merge_turns
         # drops the ones the thread already has.
         earlier = deps.manual.turns(msg.conversation_id) if deps.manual else []

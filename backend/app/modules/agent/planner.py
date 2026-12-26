@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from app.modules.agent.analysis import analyze
+from app.modules.agent.attachments import VOICE
 from app.modules.agent.lessons import Lesson
 from app.modules.agent.prompts import Turn
 from app.schemas import SLOTS, LedgerSlot
@@ -127,4 +128,8 @@ def plan_turn(turns: Sequence[Turn], missing: Sequence[LedgerSlot], asked: Seque
               probed: Sequence[str] = (), *, behaviour: Behaviour = CURRENT) -> tuple[DraftInsight, TurnPlan]:
     analysis = analyze(turns)
     p = plan(analysis, missing, asked, probed, sum(t["role"] == "suspect" for t in turns), behaviour)
+    if turns and turns[-1]["text"].endswith(VOICE) and p.action not in ("hand_over", "deflect", "stay_in_character"):
+        p = TurnPlan("engage", "They sent a voice note that was not written down. The reply asks them to type it.",
+                     guidance="They sent a voice note that you could not play. Say so with an ordinary reason, such as a "
+                              "bad speaker or a noisy place, and ask them to type it. Do not guess what they said.")
     return DraftInsight(**dict(analysis), action=p.action, objective=p.objective, reason=p.reason), p

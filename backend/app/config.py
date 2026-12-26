@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr = SecretStr("")
     groq_model: str = "openai/gpt-oss-120b"
     groq_timeout_s: float = 60
+    # "groq" sends recordings to Groq, so it has its own switch: DRAFTER=groq does not turn it on
+    speech: Literal["off", "groq"] = "off"
+    groq_speech_model: str = "whisper-large-v3"
     drafter: Literal["groq", "ollama", "stub"] = "ollama"
     llm_timeout_s: float = 180
     consumer_group: str = "conversation-agent"

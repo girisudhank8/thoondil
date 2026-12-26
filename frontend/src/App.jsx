@@ -5,11 +5,15 @@ import Logo from "./components/Logo.jsx";
 import { applyFilters, platformName } from "./lib/derive.js";
 import Conversations from "./pages/Conversations.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
+import Evidence from "./pages/Evidence.jsx";
 import Identifiers from "./pages/Identifiers.jsx";
 import Links from "./pages/Links.jsx";
 import SignIn from "./pages/SignIn.jsx";
+import Training from "./pages/Training.jsx";
+import Warnings from "./pages/Warnings.jsx";
 
-const PAGES = { Overview: Dashboard, Links, Conversations, Identifiers };
+const PAGES = { Overview: Dashboard, Links, Conversations, Identifiers, Evidence, Warnings, Training };
+const UNFILTERED = new Set(["Warnings", "Training"]); // not about the filtered chats
 const pageFromHash = () => {
   const name = window.location.hash.slice(1);
   return name in PAGES ? name : "Overview";
@@ -62,7 +66,7 @@ function Workspace({ officer, onSignedOut }) {
           <button type="button" onClick={() => signOut().then(onSignedOut).catch((e) => setError(e.message))}>Sign out</button>
         </p>
       </header>
-      {data && (
+      {data && !UNFILTERED.has(page) && (
         <div className="filters">
           <label>Case <select value={filters.caseRef} onChange={set("caseRef")}>
             <option value="">All cases</option>

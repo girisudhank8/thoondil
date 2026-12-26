@@ -18,6 +18,7 @@ from app.config import Settings
 from app.models.engagement import PostgresEngagementRepo
 from app.modules.agent.runner import Runner
 from app.modules.connectors.outbox import Outbox, SendFailed
+from app.modules.connectors.speech import make_speech
 from app.modules.connectors.telegram import PLATFORM, BotApi, TelegramConnector
 from app.schemas import topics
 
@@ -51,6 +52,10 @@ def main() -> None:
         names = ", ".join(f"TELEGRAM_{e['loc'][0]}".upper() for e in exc.errors())
         raise SystemExit(f"set {names} in backend/.env") from None
     settings = Settings()
+    try:
+        speech = make_speech(settings)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
     r = redis.Redis.from_url(settings.redis_url, decode_responses=True)
     repo = PostgresEngagementRepo(settings.database_url)
     engagement = repo.get(telegram.engagement_id)
@@ -58,7 +63,7 @@ def main() -> None:
         raise SystemExit(f"engagement {telegram.engagement_id!r} does not exist; seed it first")
     try:
         connector = TelegramConnector(r, BotApi(telegram.bot_token.get_secret_value()), engagement,
-                                      clock=utcnow)
+                                      clock=utcnow, speech=speech)
     except SendFailed as exc:
         raise SystemExit(f"could not start the Telegram bot ({exc}); check TELEGRAM_BOT_TOKEN in "
                          "backend/.env and this computer's internet") from None

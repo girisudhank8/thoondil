@@ -99,3 +99,21 @@ def make_lesson(id="les_1", better="Bro, vera number irukka? Idhu busy ah varudh
     situation = Situation(action="ask", objective="alternate_contact", scam_type="task_job", language="tanglish")
     return Lesson(**{**dict(lesson_id=id, situation=situation, draft="Vera number irukka?", better=better, note=None,
                             officer_id="OFC-1", simulated=True, created_at=T0, status=status), **kw})
+
+
+def make_photo(*qr, data=b"picture"):
+    """A photo attachment; ``qr`` is the text of the codes in it."""
+    from app.schemas import Attachment
+
+    digest = sha256_hex(data)
+    return Attachment(type="photo", mime="image/jpeg", size=len(data), ref=f"redis:raw:telegram:files:{digest}",
+                      sha256=digest, qr=list(qr))
+
+
+def make_voice(transcript=None, data=b"OggS voice", **kw):
+    """A voice note; ``transcript`` is what the speech model heard."""
+    from app.schemas import Attachment
+
+    digest = sha256_hex(data)
+    return Attachment(**{**dict(type="voice", mime="audio/ogg", size=len(data), ref=f"redis:raw:telegram:files:{digest}",
+                                sha256=digest, transcript=transcript, transcribed_by="whisper" if transcript else None), **kw})

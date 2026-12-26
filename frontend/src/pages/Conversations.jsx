@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { controlEngagement } from "../api/client.js";
+import { controlEngagement, voiceUrl } from "../api/client.js";
 import { Empty } from "../components/chart-kit.jsx";
 import StatusPill from "../components/StatusPill.jsx";
 import { SLOTS, platformName, reasonName, stamp, typeName, valueKey } from "../lib/derive.js";
@@ -76,7 +76,9 @@ export default function Conversations({ data, selected, open, officer, reload })
           <ol>
             {thread.map((m) => (
               <li key={m.message_id} className={m.kind}>
-                <p><Marked text={m.text} found={found.filter((i) => i.source_message_id === m.message_id)} shared={shared} /></p>
+                <p><Marked text={m.text} found={found.filter((i) => i.source_message_id === m.message_id)} shared={shared} />
+                  {(m.attached || []).map((a) => <em key={a}>{a}</em>)}
+                  {(m.voice || []).map((sha) => <audio key={sha} controls preload="none" aria-label="Voice note" src={voiceUrl(conv.conversation_id, sha)} />)}</p>
                 <small>
                   {SENDER[m.kind] ? `${SENDER[m.kind]}, approved by ${m.approved_by}, ` : ""}{stamp(m.at)}
                   {["failed", "rejected_by_guard"].includes(m.delivery_status) && <strong className="not-sent"> ▲ Not sent: {reasonName(m.delivery_reason)}</strong>}

@@ -5,12 +5,14 @@ from __future__ import annotations
 
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, StringConstraints
 
 from app.api.deps import Console, OfficerId, get_console
+from app.modules.agent.evidence import kept_file
 from app.modules.agent.views import ConversationSummary, TranscriptItem, conversations, read_topic, transcript
 from app.schemas import (
+    AUDIO_TYPES,
     DeliveryReceipt,
     EngagementState,
     NormalizedMessage,
@@ -50,6 +52,16 @@ def get_transcript(conversation_id: str, c: ConsoleDep) -> list[TranscriptItem]:
     outbound = read_topic(c.r, topics.MSG_OUTBOUND_REQUEST, OutboundRequest)
     receipts = read_topic(c.r, topics.MSG_DELIVERY, DeliveryReceipt)
     return transcript(conversation_id, inbound, outbound, receipts)
+
+
+@router.get("/conversations/{conversation_id}/voice/{sha256}")
+def get_voice(conversation_id: str, sha256: str, c: ConsoleDep) -> Response:
+    """A voice note as received, so an officer can check what the software wrote down."""
+    for _, m in read_topic(c.r, topics.MSG_INBOUND, NormalizedMessage):
+        for a in m.attachments if m.conversation_id == conversation_id else ():
+            if a.type == "voice" and a.sha256 == sha256 and a.mime in AUDIO_TYPES and (data := kept_file(c.r, a)):
+                return Response(data, media_type=a.mime, headers={"X-Content-Type-Options": "nosniff"})
+    raise HTTPException(404, "no such voice note")
 
 
 @router.get("/conversations/{conversation_id}/context")

@@ -32,7 +32,7 @@ SCAM_CLUES: dict[ScamType, tuple[re.Pattern[str], ...]] = {
                    _rx(r"\bgift\b")),
     "kyc_utility": (_rx(r"\bkyc\b"), _rx(r"\b(?:electricity|eb bill|power cut|disconnect\w*)\b|மின் (?:கட்டண|இணைப்)"),
                     _rx(r"\b(?:sim|account) (?:will be )?block\w*|(?:கணக்கு|சிம்) \S*முடக்க"), _rx(r"\bcustomer care\b|\brefund\b")),
-    "investment": (_rx(r"\b(?:stocks?|shares?|trading|trade|ipo)\b"), _rx(r"\b(?:crypto|bitcoin|usdt|forex)\b"),
+    "investment": (_rx(r"\b(?:stocks?|shares|share (?:market|price|trading|tips?)|trading|trade|ipo)\b"), _rx(r"\b(?:crypto|bitcoin|usdt|forex)\b"),
                    _rx(r"\binvest\w*|முதலீடு"), _rx(r"\b(?:profits?|returns|double)\b|லாபம்")),
     "task_job": (_rx(r"\bpart[- ]?time\b|பகுதி நேர"), _rx(r"\bjobs?\b|\bvelai\b|வேலை"), _rx(r"\btasks?\b"),
                  _rx(r"\bwork from home\b|வீட்டிலிருந்தே"), _rx(r"\b(?:earn|like pannunga|subscribe)\b|சம்பாதி")),
@@ -66,7 +66,7 @@ ALERTS: dict[AlertKind, tuple[re.Pattern[str], bool, str]] = {
             r"|\b(?:call|contact|message|msg|whatsapp|text)\b[^.\n]{0,40}?(?<!\d)(?:\+91[ -]?)?[6-9]\d{9}(?!\d)"),
         False, "Names another account or number. Contacting it needs a new approval."),
     "payment_demand": (
-        _rx(r"(?<!\bwe )(?<!\bwill )\bpay\b|\b(?:deposit|transfer|fees?|penalty|recharge|minimum investment)\b"
+        _rx(r"(?<!\bwe )(?<!\bwill )\bpay\b|\bpayment qr code\b|\b(?:deposit|transfer|fees?|penalty|recharge|minimum investment)\b"
             r"|கட்டணம்|பணம் (?:அனுப்ப|செலுத்த)"),
         False, "Asks for money. The agent never pays or agrees to pay."),
     "link": (LINK_RE, False, "Sent a link. Do not open it."),
@@ -129,24 +129,44 @@ def persona_conflicts(text: str, persona_id: str | None) -> list[str]:
             for key, value in found if value not in facts[key]]
 
 
+# "Please give it", as a request to them. "Naan anuppuren" (I will send) is not one.
+_PLEASE = r"(?:anupp?unga\w*|kudunga\w*|soll?unga\w*|podunga|(?:please|pls)(?! wait))\b"
+_PLEASE_TA = r"(?:அனுப்பு|குடு|கொடு|சொல்லு)ங்க"
+_GIVE_ME = r"\b(?:send|give|share|tell|provide)(?: me)?(?: the| your| an?)? "
+# What may come before that "please". "My GPay is not working please" is an excuse, not a request.
+_THEN = r"(?:(?!\b(?:not|no|illa\w*|working|empty|over|full|down|slow|problem|blocked)\b)[^.?!])"
+_PAY_ID = r"(?:upi|gpay|google pay|phonepe|paytm|account (?:number|no|details)|bank (?:account|details))"
+
 # What a reply asks for. Covers the wordings in prompts.EXAMPLE_QUESTIONS and common variants.
 _ASKS: dict[LedgerSlot, re.Pattern[str]] = {
     "payment_identifier": _rx(
-        r"\b(?:who|whom|whose|where|which|what|how|enna|endha|yaar\w*)\b[^.?!]*\b(?:pay|money|send|upi|gpay|phonepe|account)\b"
-        r"|\b(?:pay|money|send|panam|kaasu|upi|gpay|phonepe|account)\b[^.?!]*\b(?:who|whom|where|yaar\w*|enga|enna|endha)\b"
-        r"|(?:பணம்|காசு)[^.?!]*(?:யாரு|எங்க)|(?:UPI|GPay|ஜிபே)[^.?!]*(?:என்ன|எந்த)"),
+        r"\b(?:who|whom|whose|where|which|what|how(?! much| many| long)|enna|en[dt]ha|yaar\w*)\b[^.?!]*\b(?:pay|money|send|upi|gpay|phonepe|account)\b"
+        r"|\b(?:pay|money|send|panam|kaasu|deposit|fees?|upi|gpay|phonepe|account)\b[^.?!]*\b(?:who|whom|where|yaar\w*|enga|enna|en[dt]ha)\b"
+        rf"|{_GIVE_ME}{_PAY_ID}\b|\b{_PAY_ID}\b{_THEN}{{0,20}}\b{_PLEASE}|\b{_PAY_ID}(?: id| number)? ?\?"
+        r"|\b(?:enga|yaar\w*|edhula)\b[^.?!]*\b(?:pay pann\w*|anupp\w*|poda|katta|transfer pann\w*)num\b"
+        r"|(?:பணம்|காசு)[^.?!]*(?:யாரு|எங்க)|(?:எங்க|யாருக்கு)[^.?!]*(?:அனுப்ப|கட்ட|போட)ணும்"
+        rf"|(?:UPI|GPay|ஜிபே)[^.?!]*(?:என்ன|எந்த|{_PLEASE_TA})"),
     "alternate_contact": _rx(
         r"\b(?:other|another|different|alternate|vera)\b[^.?!]*\b(?:number|contact|phone|id)\b"
-        r"|\b(?:whats ?app|telegram)\b[^.?!]*\?|வேற (?:நம்பர்|போன்)|(?:வாட்ஸ்அப்|டெலிகிராம்)[^.!]*\?"),
+        rf"|(?:{_GIVE_ME}|\bget your )(?:phone |mobile |contact |direct |whats ?app |telegram )?(?:number|contact)\b"
+        rf"|\bunga\w* (?:phone |mobile |contact |whats ?app )?number (?:enna\b|{_PLEASE})"
+        r"|\bcan i call you\b|\b(?:whats ?app|telegram)\b[^.?!]*\?|வேற (?:நம்பர்|போன்)|(?:வாட்ஸ்அப்|டெலிகிராம்)[^.!]*\?"
+        rf"|உங்க\S* (?:போன் |வாட்ஸ்அப் )?நம்பர் (?:என்ன|{_PLEASE_TA})"),
     "platform_or_website": _rx(
-        r"\b(?:which|what|endha|enna)\b[^.?!]*\b(?:app|website|site)\b"
-        r"|\b(?:app|website|site)\b[^.?!]*\b(?:name|peru|enna)\b|எந்த (?:ஆப்|வெப்சைட்)|வெப்சைட்[^.?!]*என்ன"),
+        r"\b(?:which|what|en[dt]ha|enna)\b[^.?!]*\b(?:app|website|site)\b"
+        r"|\b(?:app|website|site)\b[^.?!]*\b(?:name|peru|enna)\b"
+        rf"|{_GIVE_ME}(?:\w+ )?(?:link|website|site|url)\b|\b(?:link|website|site)\b{_THEN}{{0,12}}\b(?:irukk?a\b|{_PLEASE})"
+        r"|\bsee (?:your|the) (?:website|site|app)\b|\b(?:is there|do you have|have you got)\b[^.?!]{0,20}\b(?:website|site|app)\b"
+        rf"|எந்த (?:ஆப்|வெப்சைட்)|வெப்சைட்[^.?!]*(?:என்ன|இருக்கா)|(?:வெப்சைட்|லிங்க்)[^.?!]*{_PLEASE_TA}"),
     "operator_names": _rx(
-        r"\byour (?:good )?name\b|\bwho (?:are you|is this)\b|\b(?:which|what|endha|enna) company\b"
-        r"|\bunga p[ae]ru\b|\bneenga yaar\w*|நீங்க யாரு|(?:எந்த|என்ன) கம்பெனி|உங்க (?:பேரு|பெயர்)"),
+        r"\byour (?:good |full )?name\b|\bwho (?:are you|is this)\b|\bwho am i (?:speaking|talking|chatting)\b|\b(?:sir|madam|mam) name ?\?"
+        r"|\b(?:which|what|en[dt]ha|enna) company\b|\bcompany (?:name|p[ae]ru?|peyar)\b|\bunga(?:l|loda)? p(?:[ae]ru?|eyaru?)\b|\bneenga yaar\w*"
+        r"|நீங்க யாரு|(?:எந்த|என்ன) கம்பெனி|உங்க\S* (?:பேரு|பேர்|பெயர்)"),
     "claimed_location": _rx(
-        r"\bwhere\b[^.?!]*\b(?:office|located|based|are you)\b|\b(?:which|what) (?:area|city|place)\b"
-        r"|\boffice enga\b|\b(?:endha|enna) ooru?\b|\bneenga enga\b|ஆபீஸ் எங்க|(?:எந்த|என்ன) ஊரு?"),
+        r"\bwhere\b[^.?!]*\b(?:office|located|based|are you)\b|\b(?:which|what) (?:area|city|place|branch|(?:police )?station)\b"
+        r"|\boffice enga\b|\b(?:en[dt]ha|enna) ooru?\b|\bneenga enga\b|\boffice address\b|\b(?:your|unga\w*) address\b"
+        r"|\baddress (?:sollunga|kudunga|please)|\boffice \w+ la irukk?a\b"
+        r"|ஆபீஸ் எங்க|(?:எந்த|என்ன) ஊரு?|உங்க\S* (?:ஆபீஸ் )?(?:முகவரி|அட்ரஸ்)"),
 }
 
 

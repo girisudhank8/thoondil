@@ -6,6 +6,7 @@ import re
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, TypedDict
 
+from app.modules.agent.attachments import NOTE_RE, VOICE
 from app.modules.agent.languages import Language
 from app.modules.agent.personas import DEFAULT_PERSONA, persona_prompt
 
@@ -56,16 +57,20 @@ LANGUAGE_RULES: dict[Language, str] = {
 
 def reply_language(turns: Sequence[Turn]) -> Language | None:
     """The language of their latest message that shows one. A single word such as
-    "Ok" says little, so an earlier message decides; None for any other script."""
-    texts = [t["text"] for t in reversed(turns) if t["role"] == "suspect"]
-    for text in texts:
+    "Ok" says little, so an earlier message decides; None for any other script.
+    What they typed comes first: a speech model writes Tamil in Tamil script even
+    for someone who types it in English letters."""
+    theirs = [t["text"] for t in reversed(turns) if t["role"] == "suspect"]
+    typed = [NOTE_RE.sub("", text.split(VOICE)[0]) for text in theirs]
+    spoken = [text.partition(VOICE)[2] for text in theirs]
+    for text in [*typed, *spoken]:
         if _TAMIL_RE.search(text):
             return "tamil"
         if _TANGLISH_RE.search(text):
             return "tanglish"
         if len(_WORD_RE.findall(text)) >= 2:
             return "english"
-    return "english" if any(_WORD_RE.search(text) for text in texts) else None
+    return "english" if any(_WORD_RE.search(text) for text in [*typed, *spoken]) else None
 
 
 # How a person here would really ask. Without examples the model translated the

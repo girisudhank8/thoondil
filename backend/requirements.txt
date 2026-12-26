@@ -10,6 +10,8 @@ psycopg[binary]>=3.2
 langgraph>=1.0
 langgraph-checkpoint-postgres>=2.0
 ollama>=0.5
+pillow>=10.3
+zxing-cpp>=2.2
 
 # tests
 pytest>=8

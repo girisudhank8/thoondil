@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { applyFilters, byDay, compressedScale, replyTimes, sharedValues } from "./derive.js";
+import { applyFilters, byDay, compressedScale, replyTimes, said, sharedValues, mainRole, rolesInView } from "./derive.js";
+import { wrap } from "./poster.js";
 
 const msg = (conversation_id, kind, at) => ({ conversation_id, kind, at });
 const ind = (conversation_id, type, value_norm, slot) => ({ conversation_id, type, value_norm, slot, at: "2026-12-20T10:00:00Z" });
@@ -68,4 +69,45 @@ test("a filter never hides that an identifier is shared with an account outside 
   const out = applyFilters(data, { caseRef: "", platform: "website", days: 0 });
   assert.deepEqual([...out.shared.get("upi_id|x@y").conversations], ["a", "b"]);
   assert.equal(out.names.get("a"), "A");
+});
+
+test("a QR code is not counted next to the payment ID inside it", () => {
+  const code = "upi://pay?pa=x@y";
+  const shared = sharedValues(["a", "b"].flatMap((c) => [
+    ind(c, "qr_payload", code, "payment_identifier"), ind(c, "upi_id", "x@y", "payment_identifier")]), []);
+  assert.deepEqual([...shared.keys()], ["upi_id|x@y"]);
+});
+
+test("a message without text says what was sent", () => {
+  assert.equal(said({ text: "", attached: ["Photo"] }), "Photo");
+  assert.equal(said({ text: "Scan this", attached: ["Photo"] }), "Scan this (Photo)");
+  assert.equal(said({ text: "Hello" }), "Hello");
+});
+
+test("poster text wraps at words, and a word wider than the poster keeps its own row", () => {
+  const fits = (s) => s.length <= 10;
+  assert.deepEqual(wrap("Never pay to  get a job", fits), ["Never pay", "to get a", "job"]);
+  assert.deepEqual(wrap("a verylongwordindeed b", fits), ["a", "verylongwordindeed", "b"]);
+  assert.deepEqual(wrap("", fits), []);
+});
+
+const said1 = (conversation_id, at = "2026-12-25T10:00:00Z") => ({ message_id: at + conversation_id, conversation_id, at, quote: "q" });
+const member = (key, conversations, evidence) => ({ key, account: key, platform: "telegram", conversations,
+  evidence: { recruits: [], collects: [], threatens: [], ...evidence } });
+
+test("the main role is the one with the most messages, and a tie has none", () => {
+  assert.equal(mainRole({ recruits: [1, 2], collects: [1], threatens: [] }), "recruits");
+  assert.equal(mainRole({ recruits: [1], collects: [1], threatens: [] }), null);
+  assert.equal(mainRole({ recruits: [], collects: [], threatens: [] }), null);
+});
+
+test("roles follow the filters, and say how many accounts are outside them", () => {
+  const gangs = [{ simulated: true, links: [{ a: "A", b: "B", why: "w" }], accounts: [
+    member("A", ["a"], { recruits: [said1("a"), said1("a", "2026-12-01T10:00:00Z")] }), member("B", ["b"], { collects: [said1("b")] })] },
+  { simulated: true, links: [], accounts: [member("C", ["c"], {})] }];
+  const data = { conversations: [{ conversation_id: "a" }], messages: [{ message_id: "2026-12-25T10:00:00Za" }] };
+  const [gang, ...rest] = rolesInView(gangs, data);
+  assert.deepEqual(rest, []);
+  assert.deepEqual([gang.accounts.length, gang.outside, gang.links.length], [1, 1, 1]);
+  assert.equal(gang.accounts[0].evidence.recruits.length, 1);
 });
