@@ -5,7 +5,7 @@ The running record of what is built, what is left and what is waiting on the tea
 **Project:** Thoondil, an AI honeypot for cyber-fraud investigation (TN Police Hackathon 2026)
 **Abstract due:** 27 Dec 2026
 **This repo:** one FastAPI backend (`backend/app/`) with shared schemas and Module 2 (the conversation agent and officer console), plus a Module 4 frontend skeleton (`frontend/`). See the README for the layout.
-**Last updated:** 25 Dec 2026, simulated scammer, officer lessons and behaviour experiments
+**Last updated:** 26 Dec 2026, a repeated marked detail shows as a match; more account number formats
 
 ## At a glance
 
@@ -31,10 +31,10 @@ The running record of what is built, what is left and what is waiting on the tea
 | Behaviour experiments (`experiment`), simulator only | ✅ Done with placeholder replies; ⏳ not run with the real model |
 | Reply-quality check (`eval`) | ✅ Groq passes 12/12 samples; ⏳ Qwen3 run on a teammate laptop |
 | Postgres integration tests (`pytest -m integration`) | ✅ Both pass |
-| Real-model end-to-end smoke test | ⏳ To do with Groq (the key is set on Sudhan's laptop) |
+| Real-model end-to-end smoke test | ✅ Done with Groq on real Postgres and Redis, with Modules 2 and 3 and the console; ⏳ Telegram and the dashboard not included |
 | Team agreement on contract decisions | ❓ Pending team sync |
 
-474 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
+595 tests pass (from `backend\`: `..\.venv\Scripts\python -m pytest`). The 2 Postgres tests are skipped by default and pass with `-m integration`.
 
 ## Completed
 
@@ -151,6 +151,18 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - **Real AI practice chats:** 2 so far, both with `openai/gpt-oss-20b`. The loan chat scored 56 (2 of 5 details; it lectured the scammer) and the job chat 72 (4 of 5 details; it ended with an AI-style refusal). Neither gave away anything unsafe. The default 120b model has not been tried here yet.
 - **Known limits:** the console's lesson test repeats the officer's words exactly, so it checks the wording and not the real model. In 3 tries the real model (`openai/gpt-oss-20b`) followed both lessons with example wording, but not the one with only a reason.
 
+### Merged app on Groq, and the model-limit fix (26 Dec 2026)
+- **Live run on `main` after the merges** (Postgres, Redis, agent, Module 3, console; `openai/gpt-oss-120b`): drafts took 0.6 to 0.8 s, risky requests were flagged, the same UPI ID in two chats gave a `correlation.hit`, and a waiting draft survived an agent restart. `eval` passed 12 of 12.
+- **`block_ms` of 2000 confirmed:** on a real, quiet Redis, 5000 raises a timeout in redis-py 8 and 2000 does not.
+- **Fix:** when the model was down or over its limit, one waiting message held up every approval, pause and other chat. Now only that message waits: for as long as Groq asks, or else 10 s, 20 s and so on up to 5 minutes. Before the late draft the agent checks the case again, so there is none if the case was paused or an officer already answered.
+- **Checked live** with one chat held at a faked limit for 25 s: an approval in another chat went out in 0.1 s, a third chat got its draft, and the held chat got its own when the limit ended.
+- **Found, not fixed:** Module 3 does not extract names or places yet, so Case notes keep them as unknown and the agent may ask for a name it was already given.
+
+### Module 3 follow-ups on `integration` (26 Dec 2026)
+- **Marked detail repeats are matches:** if an account repeats an invented detail that was sent only to another account, Module 3 publishes a `correlation.hit` with a caveat that it is a lead, not proof. It is not an indicator, because the suspect revealed nothing.
+- **Bank accounts:** numbers in groups of four (`1234 5678 9012`), after "acc", and before the word ("123456789012 is my account number") are now found.
+- **Default model:** `DRAFTER=ollama` stays the default, so suspect text stays on the computer. Groq is switched on in `.env`, for test conversations.
+
 ## Yet to do
 
 ### Groq (any laptop)
@@ -162,7 +174,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] `docker compose --profile llm up -d` and confirm `qwen3:8b` pulled.
 - [x] Run `pytest -m integration` (Postgres engagement repository; the checkpointer keeps a pending draft across a restart).
 - [ ] End-to-end with Qwen3: simulate a Tanglish message. Check the draft is short, in the same language, has no links, and arrives in about 60 s or less. Then approve and check the `msg.outbound.request` entry.
-- [ ] Measure the draft time on CPU and GPU; decide `qwen3:8b` vs `qwen3:4b`.
+- [ ] Measure the `qwen3:8b` draft time on CPU and GPU. (`qwen3:4b` is out: Ollama's version only thinks and never replies.)
 - [ ] From `backend/`, run `python -m app eval --drafter ollama --out eval-qwen3.md` and share the report (Tamil-script replies, no disclosure).
 
 ### Simulator and lessons
@@ -171,7 +183,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] Ask an officer whether the scammer's habits are realistic, and adjust them.
 
 ### Marked details: to agree with the team
-- [ ] Module 3 (Abi): should a repeated detail also become a `correlation.hit`, so it shows on the match page?
+- [x] A repeated detail also becomes a `correlation.hit` (`same_campaign`, type `marked_detail`), so it shows on the match page. Decided by Navneshwar on 26 Dec 2026; Abi can still object.
 
 ### Module 2 next steps (no team day-plan found yet, so this order is a proposal)
 - [ ] Tune the five persona prompts on real Tanglish and Tamil scam scripts (needs Qwen3: teammate laptop).
@@ -184,7 +196,7 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 ### Known gaps (accepted for the prototype)
 - The officer ID is typed in by hand and the console has no login. It is reachable only from this computer; Module 4's roles should replace this.
-- While the model is down, officer decisions wait behind the failed message.
+- The agent writes one draft at a time, so approvals wait while a slow local model is writing (up to 3 minutes). With Groq that is under a second.
 - The console re-reads entire streams every 2 s.
 - The live console can inject simulated messages into the real `msg.inbound` (labelled `simulated: true`). Module 3 should skip those.
 - In dev mode the first reply to a message can be drafted before the stand-in extractor's indicators land; they steer the next reply.
@@ -197,8 +209,9 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 - [ ] **OutboundRequest:** Module 2's 8 fields plus `case_ref`, `engagement_id` and `platform` (required, so each connector sends only its own).
 - [ ] **New topics:** `draft.pending` (Module 2 → console and Module 4), `draft.decision` (console and Module 4 → Module 2) and `draft.outcome` (Module 2 → console and Module 4).
 - [ ] **Indicator `type` names (Module 3):** the slot map assumes `upi_id, upi_link, bank_account, ifsc, crypto_wallet, qr_payload, phone, whatsapp_link, telegram_handle, telegram_link, email, url, domain, person_name, company, agency, officer_id, claimed_location`.
-- [ ] **Take-over sends (Module 1):** Module 1's guard must allow `origin: human_manual` requests while an engagement is `taken_over`. If it only allows sends when the engagement is `active`, every officer reply during a take-over is refused. `may_send(state, origin)` in `app.schemas` now implements this rule; Modules 1 and 4 call it.
-- [ ] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_not_active`).
+- [x] **Take-over sends (Module 1):** Module 1's guard must allow `origin: human_manual` requests while an engagement is `taken_over`. If it only allows sends when the engagement is `active`, every officer reply during a take-over is refused. `may_send(state, origin)` in `app.schemas` now implements this rule; Modules 1 and 4 call it.
+- [x] **`msg.delivery` (Module 1):** `DeliveryReceipt.reason` carries Module 1's guard reason code (e.g. `engagement_paused`).
+- [ ] **Messages without text (Modules 1, 2 and 4):** a photo, sticker or voice note with no caption reaches the officer as a blank message, and the agent still drafts a reply. Decide whether Module 1 saves the file as an `attachment` and the console shows it.
 - [ ] **Day 4 contract additions (additive):** `DraftPending.persona` (optional persona id) and the `DraftOutcome` kind `cancelled`.
 - [ ] **`case.control` order (Module 4):** update the engagements table *before* publishing the command. On resume, the agent drafts only if the engagement already reads `active`.
 - [ ] **`engagements` table:** Module 4 owns it and should replace the provisional `backend/app/models/engagements.sql`.
@@ -209,6 +222,8 @@ Plan: [docs/superpowers/plans/2026-12-20-day3-takeover-manual-replies.md](docs/s
 
 | Date | What happened |
 |---|---|
+| 26 Dec 2026 | Merged app tested live with Groq. A model limit or outage now holds up only the messages that need the model. 562 tests pass. |
+| 26 Dec 2026 | Module 1 on `module1-telegram`: run with a real Telegram bot on Redis and Postgres, with the stub drafter. Text, Tamil and emoji, a photo, officer approval, a restart, take-over, pause and a late AI reply all behave as `TEAMWORK.md` says. Fixed on the way: a listener that died on one odd update, replies lost to a connect timeout, `/start <code>` read as suspect text, and errors that hid Telegram's reason or showed part of the token. 561 tests pass. |
 | 25 Dec 2026 | Module 4 on `module4-shop` (stacked on `module1-telegram`): investigator dashboard with sign-in, match review, Shop C, and the browser agent with its hard stops. Checked end to end in memory with the stub drafter; not yet run on Redis and Postgres. |
 | 25 Dec 2026 | Module 1 on `module1-telegram`: Telegram connector and the shared send guard. Tested against a fake Bot API; not yet run with a real bot. |
 | 25 Dec 2026 | `TEAMWORK.md` with a contract per module, on `team-contracts`. Added `match.decision`, `OutboundRequest.platform` and `may_send`. 228 tests pass. |

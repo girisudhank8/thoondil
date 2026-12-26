@@ -88,11 +88,19 @@ def test_updates_are_acknowledged_after_publishing(tg, connector):
     assert [b.get("offset") for m, b in tg.calls if m == "getUpdates"] == [0, 42]
 
 
-@pytest.mark.parametrize("ignored", [update(chat_type="group"), update(text="/start"), {"update_id": 1}])
+@pytest.mark.parametrize("ignored", [update(chat_type="group"), update(text="/start"),
+                                     update(text="/start job1"), {"update_id": 1}])
 def test_groups_start_button_and_other_updates_are_ignored(r, tg, connector, ignored):
     tg.updates = [ignored]
     connector.poll()
     assert inbound(r) == []
+
+
+def test_one_odd_update_does_not_stop_the_next_message(r, tg, connector):
+    tg.updates = [update(update_id=1, message_id=7, date=None), update(update_id=2, message_id=8)]
+    connector.poll()
+    assert [m.platform_message_id for m in inbound(r)] == ["8"]
+    assert r.hexists("raw:telegram", "msg_tg_99_555_7")  # the odd one is still kept as received
 
 
 def test_reply_goes_to_the_chat_the_suspect_started(r, tg, connector):
@@ -109,6 +117,15 @@ def test_rate_limit_waits_then_sends(r, tg, connector):
     tg.updates = [update()]
     connector.poll()
     tg.replies = [httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 1}})]
+    connector.send(make_outbound(conversation_id=inbound(r)[0].conversation_id))
+    assert [m for m, _ in tg.calls][-2:] == ["sendMessage", "sendMessage"]
+
+
+@pytest.mark.parametrize("error", [httpx.ConnectError("no route"), httpx.ConnectTimeout("no answer")])
+def test_reply_that_never_left_is_tried_again(r, tg, connector, error):
+    tg.updates = [update()]
+    connector.poll()
+    tg.replies = [error]
     connector.send(make_outbound(conversation_id=inbound(r)[0].conversation_id))
     assert [m for m, _ in tg.calls][-2:] == ["sendMessage", "sendMessage"]
 

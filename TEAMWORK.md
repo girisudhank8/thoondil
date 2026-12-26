@@ -145,6 +145,6 @@ Adding an optional field is usually fine. Renaming or removing a field breaks so
 ## If we run out of time
 
 - **Module 4 is late:** show the match between two Telegram chats.
-- **Qwen3 is too slow:** try `qwen3:4b`. `DRAFTER=stub` is only for testing the plumbing, and we say so if we show it.
+- **Qwen3 is too slow:** try `LLM_MODEL=qwen2.5-coder:3b`, or Groq for test conversations. Ollama's `qwen3:4b` does not work here (see the README). `DRAFTER=stub` is only for testing the plumbing, and we say so if we show it.
 
 **Not today:** WhatsApp, Messenger, Instagram, X, Shops A and B, OCR, written profiles, login roles, report export.

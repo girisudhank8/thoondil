@@ -6,8 +6,9 @@ from collections.abc import Mapping
 
 import redis
 
+from app.modules.agent.stores import RedisDecoyStore
 from app.modules.agent.views import read_topic
-from app.modules.profiling.correlate import Hit, Index
+from app.modules.profiling.correlate import DETAIL_CAVEAT, Hit, Index, make_hit
 from app.modules.profiling.extract import extract
 from app.schemas import (
     CorrelationHit,
@@ -23,13 +24,15 @@ from app.schemas import (
 )
 
 MEANING = {"upi_id": ("same_payee", 0.95), "phone": ("same_channel", 0.9),
-           "bank_account": ("same_payee", 0.95), "email": ("same_channel", 0.9), "url": ("same_service", 0.7)}
+           "bank_account": ("same_payee", 0.95), "email": ("same_channel", 0.9), "url": ("same_service", 0.7),
+           "marked_detail": ("same_campaign", 0.8)}
 
 
 class ProfilingService:
     def __init__(self, r: redis.Redis, index: Index) -> None:
         self._r = r
         self._index = index
+        self._decoys = RedisDecoyStore(r)
 
     def handle(self, stream: str, fields: Mapping) -> str:
         msg = decode(fields, NormalizedMessage)
@@ -43,12 +46,16 @@ class ProfilingService:
             value=f.value, value_norm=f.value_norm, cls=f.cls, span=f.span, detector=f"regex.{f.type}",
             valid_format=True, confidence=0.9 if f.cls == "observed" else 0.6, pass_="detectors", **ids,
         ) for f in extract(msg.text)]
-        if not indicators:
-            return "extracted:0"
-        self._r.xadd(topics.INDICATORS_EXTRACTED, encode(IndicatorsExtracted(
-            message_id=msg.message_id, pass_="detectors", indicators=indicators, **ids)))
+        if indicators:
+            self._r.xadd(topics.INDICATORS_EXTRACTED, encode(IndicatorsExtracted(
+                message_id=msg.message_id, pass_="detectors", indicators=indicators, **ids)))
         hits = {h.hit_id: h for ind in indicators for h in self._index.add(
             msg.conversation_id, ind.type, ind.value_norm, msg.simulated)}
+        # A repeated marked detail is a match but no indicator: we made it up, the suspect did not reveal it.
+        for decoy in self._decoys.repeated_in(msg.text, msg.conversation_id, simulated=msg.simulated):
+            hit = make_hit(msg.conversation_id, decoy.conversation_id, "marked_detail", decoy.detail.phrase(),
+                           msg.simulated, "strong", DETAIL_CAVEAT)
+            hits[hit.hit_id] = hit
         for hit in hits.values():
             self._r.xadd(topics.CORRELATION_HIT, encode(self._wire(hit, msg.case_ref)))
         return f"extracted:{len(indicators)} hits:{len(hits)}"

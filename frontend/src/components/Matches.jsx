@@ -20,7 +20,7 @@ export default function Matches({ matches, onChange, onOpen }) {
       setBusy(null);
     }
   };
-  if (!matches.length) return <Empty>No matches yet. One appears when two accounts give the same identifier.</Empty>;
+  if (!matches.length) return <Empty>No matches yet. One appears when two accounts give the same identifier, or one repeats a detail we told only the other.</Empty>;
   const ordered = [...matches].sort((a, b) =>
     (b.decision === "pending") - (a.decision === "pending") || b.score - a.score);
   return (

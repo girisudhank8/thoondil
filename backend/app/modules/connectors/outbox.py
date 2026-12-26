@@ -26,7 +26,7 @@ class SendFailed(Exception):
     """The platform did not take the message, or did not say whether it did."""
 
     def __init__(self, reason: str, detail: str | None = None) -> None:
-        super().__init__(reason)
+        super().__init__(f"{reason}: {detail}" if detail else reason)
         self.reason = reason
         self.detail = detail
 

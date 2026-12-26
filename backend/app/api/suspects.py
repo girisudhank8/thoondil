@@ -20,6 +20,9 @@ def list_suspects(c: Annotated[Console, Depends(get_console)]) -> list[dict[str,
         for ind in event.indicators:
             values.setdefault(ind.conversation_id, {}).setdefault(ind.type, set()).add(ind.value_norm)
     hits = {h.hit_id: h for _, h in read_topic(c.r, topics.CORRELATION_HIT, CorrelationHit)}
+    for h in hits.values():  # a repeated marked detail links chats that may have no identifiers
+        for end in (h.a, h.b):
+            values.setdefault(end.conversation_id, {})
     # the newest decision for a hit wins; the hit itself is never rewritten
     decided = {d.hit_id: d.decision for _, d in read_topic(c.r, topics.MATCH_DECISION, MatchDecision)}
     return [{

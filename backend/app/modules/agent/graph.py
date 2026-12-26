@@ -51,6 +51,7 @@ Outcome = Literal[
     "ignored_unassigned",
     "duplicate",
     "skipped_inactive",
+    "already_answered",
     "awaiting_approval",
     "sent",
     "rejected",
@@ -111,6 +112,10 @@ class ConversationState(TypedDict, total=False):
 PLANT_AFTER_REPLIES = 2  # a personal detail in the first replies would look forced
 PLANT_WITH = {"ask", "engage", "wrap_up"}
 
+UNDRAFTED = (("gate",), ("draft",))
+"""Where a thread stops when the drafter fails. Other work goes on until the retry, so by then
+the case may be paused or an officer may have answered: start again, never at the draft step."""
+
 CANCEL = {"cancel": True}
 """Resume value that closes a waiting draft without a decision (case.control)."""
 
@@ -141,6 +146,8 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
     def gate(state: ConversationState) -> dict[str, Any]:
         if not is_active(state["engagement_id"]):
             return {"outcome": "skipped_inactive"}
+        if state["turns"][-1]["role"] != "suspect":  # an officer did, while this message waited
+            return {"outcome": "already_answered"}
         return {}
 
     def repeat_alerts(state: ConversationState) -> list[Alert]:
@@ -296,7 +303,7 @@ def build_graph(deps: AgentDeps, checkpointer: BaseCheckpointSaver) -> CompiledS
     builder.add_edge("ingest", "gate")
     builder.add_conditional_edges(
         "gate",
-        lambda s: END if s.get("outcome") == "skipped_inactive" else "draft",
+        lambda s: END if s.get("outcome") in ("skipped_inactive", "already_answered") else "draft",
         ["draft", END],
     )
     builder.add_edge("draft", "review")
@@ -323,10 +330,10 @@ def handle_inbound(graph: CompiledStateGraph, msg: NormalizedMessage) -> Outcome
     config = thread_config(msg.conversation_id)
     snapshot = graph.get_state(config)
     seen = {t["message_id"] for t in snapshot.values.get("turns", [])}
-    if msg.message_id in seen:
-        # Redelivery. A run that failed mid-way (e.g. the drafter was down)
-        # is retried from the failed node; anything else is a duplicate, and
-        # re-invoking would discard a draft that is waiting for the officer.
+    if msg.message_id in seen and snapshot.next not in UNDRAFTED:
+        # Redelivery. A dispatch that failed mid-way is retried from there;
+        # anything else is a duplicate, and re-invoking would discard a draft
+        # that is waiting for the officer.
         if snapshot.next and snapshot.next != ("review",):
             return _outcome(graph.invoke(None, config))
         return "duplicate"
@@ -392,7 +399,7 @@ def redraft(
     snapshot = graph.get_state(config)
     if not snapshot.values or snapshot.next == ("review",):
         return None  # unknown thread, or a draft is already waiting
-    if snapshot.next:
+    if snapshot.next and snapshot.next not in UNDRAFTED:
         return _outcome(graph.invoke(None, config))  # a run that failed part-way
     officer = manual.turns(conversation_id) if manual else []
     turns = merge_turns(snapshot.values.get("turns"), officer)
